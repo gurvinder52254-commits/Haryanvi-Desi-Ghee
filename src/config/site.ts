@@ -13,6 +13,9 @@ export const SITE = {
   heroVideoUrl: "",
   // FSSAI licence number. Shown on the Lab Tested page when filled in.
   fssaiLicense: "",
+  // Google AdSense publisher ID (public). Used for the AdSense account meta tag.
+  // The AdSense script is in __root.tsx and the ads.txt file is public/ads.txt.
+  adsensePublisherId: "pub-6911551678598459",
 };
 
 // Lab report shown on the /lab-tested page. When `url` is empty, customers are

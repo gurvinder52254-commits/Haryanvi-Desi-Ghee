@@ -120,6 +120,12 @@ export function Footer() {
             <li>
               <a href="/privacy-policy" className="hover:text-gold">Privacy Policy</a>
             </li>
+            <li>
+              <a href="/terms" className="hover:text-gold">Terms & Conditions</a>
+            </li>
+            <li>
+              <a href="/disclaimer" className="hover:text-gold">Disclaimer</a>
+            </li>
           </ul>
         </div>
         <div>
@@ -140,8 +146,10 @@ export function Footer() {
       </div>
       <div className="mx-auto mt-12 flex max-w-7xl flex-col items-center justify-between gap-3 border-t border-primary-foreground/15 pt-6 text-sm opacity-70 sm:flex-row">
         <p>© {new Date().getFullYear()} Haryanvi Desi Ghee. All rights reserved.</p>
-        <div className="flex items-center gap-5">
+        <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
           <a href="/privacy-policy" className="hover:text-gold">Privacy Policy</a>
+          <a href="/terms" className="hover:text-gold">Terms</a>
+          <a href="/disclaimer" className="hover:text-gold">Disclaimer</a>
           <a href={whatsappLink()} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 hover:text-gold"><WaIcon className="h-4 w-4" /> WhatsApp us</a>
         </div>
       </div>

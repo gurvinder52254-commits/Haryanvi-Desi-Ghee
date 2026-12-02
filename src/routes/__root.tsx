@@ -12,6 +12,9 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { SITE } from "@/config/site";
+
+const ADSENSE_CLIENT = SITE.adsensePublisherId ? `ca-${SITE.adsensePublisherId}` : "";
 
 function NotFoundComponent() {
   return (
@@ -83,6 +86,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "author", content: "Haryanvi Desi Ghee" },
       // Google Search Console ownership check (this code is meant to be public).
       { name: "google-site-verification", content: "wxGGHhyXeFFpqWcEeD9hQllB-1o6T8yJ_6Ja5KjIe1s" },
+      // Google AdSense account check (public code).
+      ...(ADSENSE_CLIENT ? [{ name: "google-adsense-account", content: ADSENSE_CLIENT }] : []),
       { property: "og:title", content: "Haryanvi Desi Ghee" },
       { property: "og:description", content: "Traditional Haryanvi desi ghee, ordered on WhatsApp." },
       { property: "og:type", content: "website" },

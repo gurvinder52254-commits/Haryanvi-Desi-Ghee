@@ -23,6 +23,8 @@ export const Route = createFileRoute("/sitemap.xml")({
           { loc: "/free-delivery", priority: "0.7", changefreq: "monthly" },
           { loc: "/faq", priority: "0.7", changefreq: "monthly" },
           { loc: "/privacy-policy", priority: "0.3", changefreq: "yearly" },
+          { loc: "/terms", priority: "0.3", changefreq: "yearly" },
+          { loc: "/disclaimer", priority: "0.3", changefreq: "yearly" },
           ...posts.map((p) => ({ loc: `/blog/${p.slug}`, priority: "0.8", changefreq: "monthly", lastmod: p.updatedAt })),
         ];
         const body =

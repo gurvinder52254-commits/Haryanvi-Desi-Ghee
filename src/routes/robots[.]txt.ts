@@ -8,6 +8,9 @@ const BOTS = [
   "*",
   // Search engines
   "Googlebot",
+  // Google AdSense crawlers
+  "Mediapartners-Google",
+  "AdsBot-Google",
   "Bingbot",
   "Applebot",
   "DuckDuckBot",
