@@ -1,3 +1,4 @@
+import cowGhee5l from "@/assets/cow-ghee-5l.jpg";
 import jar from "@/assets/ghee-jar.jpg";
 import poster from "@/assets/hero-poster.jpg";
 import oil1l from "@/assets/mustard-oil-1l.jpg";
@@ -12,6 +13,7 @@ const IMAGES: Record<GheeType, string> = { cow: jar, buffalo: poster, oil: oil1l
 // Optional photo for one pack size (product id from PRODUCTS in config/site.ts).
 // Sizes not listed here use the product type's photo above.
 const SIZE_IMAGES: Record<string, string> = {
+  "5kg": cowGhee5l,
   "oil-1l": oil1l,
   "oil-2l": oil2l,
   "oil-5l": oil5l,
