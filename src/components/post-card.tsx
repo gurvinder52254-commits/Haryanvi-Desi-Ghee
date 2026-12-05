@@ -1,14 +1,17 @@
-import jar from "@/assets/ghee-jar.jpg";
+import buffaloGhee5kg from "@/assets/buffalo-ghee-5kg.png";
+import buffaloGheeJar from "@/assets/buffalo-ghee-jar.png";
+import cowGhee5kg from "@/assets/cow-ghee-5kg.png";
+import cowGheeJar from "@/assets/cow-ghee-jar.png";
 import village from "@/assets/village.jpg";
 import poster from "@/assets/hero-poster.jpg";
 import { formatDate } from "@/components/article-body";
 import type { BlogPostSummary } from "@/lib/blog";
 
-const FALLBACK_IMAGES = [jar, village, poster];
+const FALLBACK_IMAGES = [cowGheeJar, village, buffaloGheeJar, poster, cowGhee5kg, buffaloGhee5kg];
 
 // Posts without their own cover image get one of the site's photos.
 export function coverFor(post: { coverImage: string }, i: number) {
-  return post.coverImage || FALLBACK_IMAGES[i % FALLBACK_IMAGES.length] || jar;
+  return post.coverImage || FALLBACK_IMAGES[i % FALLBACK_IMAGES.length] || cowGheeJar;
 }
 
 export function PostCard({ post, i, large = false }: { post: BlogPostSummary; i: number; large?: boolean }) {

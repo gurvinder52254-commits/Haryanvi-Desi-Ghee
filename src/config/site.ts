@@ -121,11 +121,11 @@ export const PRODUCTS: Product[] = [
   { id: "500g", type: "cow", name: "Haryanvi Cow Desi Ghee", weight: "500 GM", mrp: 1250 },
   { id: "1kg", type: "cow", name: "Haryanvi Cow Desi Ghee", weight: "1 KG", mrp: 2249, tag: "Bestseller" },
   { id: "5kg", type: "cow", name: "Haryanvi Cow Desi Ghee", weight: "5 KG", mrp: 10625, tag: "Family Pack" },
-  // Buffalo desi ghee: 1 KG MRP ₹1,875, first order ₹1,500
-  { id: "buffalo-250g", type: "buffalo", name: "Haryanvi Buffalo Desi Ghee", weight: "250 GM", mrp: 469 },
-  { id: "buffalo-500g", type: "buffalo", name: "Haryanvi Buffalo Desi Ghee", weight: "500 GM", mrp: 938 },
-  { id: "buffalo-1kg", type: "buffalo", name: "Haryanvi Buffalo Desi Ghee", weight: "1 KG", mrp: 1875, tag: "Bestseller" },
-  { id: "buffalo-5kg", type: "buffalo", name: "Haryanvi Buffalo Desi Ghee", weight: "5 KG", mrp: 9375, tag: "Family Pack" },
+  // Buffalo desi ghee: 1 KG first-order price ₹1,599 (MRP ₹1,999), 5 KG ₹7,499 (MRP ₹9,374)
+  { id: "buffalo-250g", type: "buffalo", name: "Haryanvi Buffalo Desi Ghee", weight: "250 GM", mrp: 586 },
+  { id: "buffalo-500g", type: "buffalo", name: "Haryanvi Buffalo Desi Ghee", weight: "500 GM", mrp: 1124 },
+  { id: "buffalo-1kg", type: "buffalo", name: "Haryanvi Buffalo Desi Ghee", weight: "1 KG", mrp: 1999, tag: "Bestseller" },
+  { id: "buffalo-5kg", type: "buffalo", name: "Haryanvi Buffalo Desi Ghee", weight: "5 KG", mrp: 9374, tag: "Family Pack" },
 
   // Cooking oil: 1 Liter first-order price ₹190 (MRP ₹238). Bigger packs are priced
   // at the same rate per liter for now – change each mrp to its own price.
