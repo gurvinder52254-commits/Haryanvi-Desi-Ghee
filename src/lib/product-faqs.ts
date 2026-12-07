@@ -1,24 +1,27 @@
-import { DELIVERY, FIRST_ORDER_DISCOUNT, GHEE_TYPES, discountedPrice, rupees, type GheeTypeInfo, type Product } from "@/config/site";
+import { DELIVERY, GHEE_TYPES, discountFor, discountedPrice, rupees, type GheeTypeInfo, type PriceOverrides, type Product } from "@/config/site";
 import { productsOf } from "@/lib/product-schema";
 import type { Faq } from "@/lib/seo";
 
 // Short, direct answers shown on each product page and sent to Google/AI search as
 // FAQPage data. Prices and delivery times come from site config, so they stay correct.
-export function productFaqs(type: GheeTypeInfo): Faq[] {
-  const products = productsOf(type);
+export function productFaqs(type: GheeTypeInfo, overrides?: PriceOverrides): Faq[] {
+  const products = productsOf(type, overrides);
   const isOil = type.kind === "oil";
   const isAtta = type.kind === "atta";
   const first = products.find((p) => /^1\s?(kg|liter)$/i.test(p.weight)) ?? products[0];
   const zone = DELIVERY.zones[0];
   const name = `Haryanvi ${type.label}`;
-  const offerText = (p: Product) => (FIRST_ORDER_DISCOUNT > 0 ? ` On your first order you pay ${rupees(discountedPrice(p))} (${FIRST_ORDER_DISCOUNT}% OFF).` : "");
+  const offerText = (p: Product) => {
+    const discount = discountFor(p);
+    return discount > 0 ? ` On your first order you pay ${rupees(discountedPrice(p))} (${discount}% OFF).` : "";
+  };
   const faqs: Faq[] = [];
 
   if (first) {
-    const rest = products.filter((p) => p.id !== first.id).map((p) => `${p.weight} ${rupees(p.mrp)}`).join(", ");
+    const rest = products.filter((p) => p.id !== first.id).map((p) => `${p.name} ${p.weight} ${rupees(p.mrp)}`).join(", ");
     faqs.push({
-      q: `What is the price of ${name} ${first.weight}?`,
-      a: `${name} ${first.weight} costs ${rupees(first.mrp)} with free delivery.${offerText(first)}${rest ? ` Other packs: ${rest}.` : ""}`,
+      q: `What is the price of ${first.name} ${first.weight}?`,
+      a: `${first.name} ${first.weight} costs ${rupees(first.mrp)} with free delivery.${offerText(first)}${rest ? ` Other packs: ${rest}.` : ""}`,
     });
   }
   faqs.push(
@@ -44,8 +47,8 @@ export function productFaqs(type: GheeTypeInfo): Faq[] {
 
   if (isAtta) {
     faqs.push({
-      q: `What is in ${name} and which pack sizes are available?`,
-      a: `It is 100% whole wheat, stone-ground (chakki) atta with no preservatives, rich in dietary fiber (10.2 g per 100 g) and protein (12.1 g per 100 g). Available in ${products.map((p) => p.weight).join(" and ")} packs.`,
+      q: `What varieties and pack sizes of ${name} are available?`,
+      a: `We offer 100% Whole Wheat Fresh Atta (5 KG and 10 KG), 100% Pearl Millet Bajra Atta (2 KG and 5 KG), 7-Grain Multigrain Atta (5 KG and 10 KG — wheat, chana, barley, oats, ragi, jowar and alsi), and 100% Corn Makki Atta (2 KG and 5 KG). All are stone-ground (chakki) with no preservatives.`,
     });
     return faqs;
   }

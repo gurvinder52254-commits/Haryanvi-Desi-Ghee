@@ -1,4 +1,4 @@
-import { DELIVERY, FIRST_ORDER_DISCOUNT, PRODUCTS, discountedPrice, rupees, type Product } from "@/config/site";
+import { DELIVERY, FIRST_ORDER_DISCOUNT, discountFor, discountedPrice, resolveProducts, rupees, type PriceOverrides, type Product } from "@/config/site";
 import type { Faq } from "@/lib/seo";
 
 // Questions for the /faq page (and a short list on the home page), written from
@@ -8,22 +8,24 @@ import type { Faq } from "@/lib/seo";
 export type SiteFaq = Faq & { link?: { href: string; label: string } };
 export type FaqGroup = { id: string; title: string; faqs: SiteFaq[] };
 
-const byId = (id: string) => PRODUCTS.find((p) => p.id === id) as Product | undefined;
-const price = (p?: Product) => (p ? (FIRST_ORDER_DISCOUNT > 0 ? `${rupees(p.mrp)} (${rupees(discountedPrice(p))} on your first order)` : rupees(p.mrp)) : "");
 const zone = DELIVERY.zones[0];
 const deliveryLine = zone
   ? `Orders are dispatched within ${DELIVERY.dispatch} and usually reach ${zone.label} in ${zone.days}. For other areas, message us on WhatsApp and we will confirm.`
   : `Orders are dispatched within ${DELIVERY.dispatch}. Message us on WhatsApp to confirm delivery to your area.`;
 const offer = FIRST_ORDER_DISCOUNT > 0 ? ` First-time customers get ${FIRST_ORDER_DISCOUNT}% OFF.` : "";
 
-const cow1 = byId("1kg");
-const buf1 = byId("buffalo-1kg");
-const oil1 = byId("oil-1l");
-const oil5 = byId("oil-5l");
-const bigGhee = PRODUCTS.filter((p) => p.type === "cow" || p.type === "buffalo").at(-1);
-const bigOil = PRODUCTS.filter((p) => p.type === "oil").at(-1);
+export function siteFaqGroups(overrides?: PriceOverrides): FaqGroup[] {
+  const all = resolveProducts(overrides);
+  const byId = (id: string) => all.find((p) => p.id === id);
+  const price = (p?: Product) => (p ? (discountFor(p) > 0 ? `${rupees(p.mrp)} (${rupees(discountedPrice(p))} on your first order)` : rupees(p.mrp)) : "");
+  const cow1 = byId("1kg");
+  const buf1 = byId("buffalo-1kg");
+  const oil1 = byId("oil-1l");
+  const oil5 = byId("oil-5l");
+  const bigGhee = all.filter((p) => p.type === "cow" || p.type === "buffalo").at(-1);
+  const bigOil = all.filter((p) => p.type === "oil").at(-1);
 
-export const FAQ_GROUPS: FaqGroup[] = [
+  return [
   {
     id: "desi-ghee",
     title: "Desi Ghee",
@@ -188,17 +190,25 @@ export const FAQ_GROUPS: FaqGroup[] = [
     ],
   },
 ];
+}
 
-export const ALL_SITE_FAQS: SiteFaq[] = FAQ_GROUPS.flatMap((g) => g.faqs);
-
-// Short list for the home page: the most searched questions.
-export const HOME_FAQS: SiteFaq[] = [
+const HOME_FAQ_QUESTIONS = [
   "What is the price of desi ghee 1 kg?",
   "What is the difference between cow desi ghee and buffalo desi ghee?",
   "How can I check if desi ghee is pure?",
   "What are the benefits of eating desi ghee (desi ghee ke fayde)?",
   "What is the price of mustard oil 1 litre and 5 litre?",
   "How do I place an order?",
-]
-  .map((q) => ALL_SITE_FAQS.find((f) => f.q === q))
-  .filter((f): f is SiteFaq => !!f);
+];
+
+export function homeFaqs(overrides?: PriceOverrides): SiteFaq[] {
+  const all = siteFaqGroups(overrides).flatMap((g) => g.faqs);
+  return HOME_FAQ_QUESTIONS.map((q) => all.find((f) => f.q === q)).filter((f): f is SiteFaq => !!f);
+}
+
+export const FAQ_GROUPS: FaqGroup[] = siteFaqGroups();
+
+export const ALL_SITE_FAQS: SiteFaq[] = FAQ_GROUPS.flatMap((g) => g.faqs);
+
+// Short list for the home page: the most searched questions.
+export const HOME_FAQS: SiteFaq[] = homeFaqs();

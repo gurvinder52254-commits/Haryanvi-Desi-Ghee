@@ -42,7 +42,10 @@ export const DELIVERY = {
 // Product type. (Named GheeType for history; it also covers cooking oil and atta.)
 export type GheeType = "cow" | "buffalo" | "oil" | "atta";
 // inStock: set to false when a pack is sold out (shown on the website and sent to Google).
-export type Product = { id: string; type: GheeType; name: string; weight: string; mrp: number; tag?: string; inStock?: boolean };
+// discount: optional per-product percentage override (defaults to FIRST_ORDER_DISCOUNT).
+export type Product = { id: string; type: GheeType; name: string; weight: string; mrp: number; discount?: number; tag?: string; inStock?: boolean };
+export type PriceOverride = { mrp: number; discount?: number | undefined; inStock?: boolean | undefined };
+export type PriceOverrides = Record<string, PriceOverride>;
 
 export type GheeTypeInfo = {
   id: GheeType;
@@ -90,15 +93,15 @@ export const GHEE_TYPES: GheeTypeInfo[] = [
     id: "atta",
     kind: "atta",
     label: "Atta",
-    hindi: "ताज़ा चक्की आटा",
+    hindi: "ताज़ा चक्की, बाजरा, मल्टीग्रेन व मक्की आटा",
     slug: "atta",
     description:
-      "Haryanvi Swad Home Made Fresh Atta is made from carefully selected premium quality whole wheat, stone-ground (Chakki) to retain its natural taste, nutrition, dietary fiber and freshness, with no preservatives.",
+      "Haryanvi Swad Home Made Fresh Atta (100% whole wheat), Bajra Atta (100% pearl millet), Multigrain Atta (7-grain blend of Wheat, Chana, Barley, Oats, Ragi, Jowar and Alsi) and Makki Atta (100% corn) are stone-ground (Chakki) to retain natural taste, nutrition, dietary fiber and freshness, with no preservatives.",
     highlights: [
-      "100% whole wheat, stone-ground (Chakki) atta",
-      "Rich in natural dietary fiber (10.2 g per 100 g) and protein (12.1 g per 100 g)",
-      "Natural taste with no preservatives",
-      "Available in 5 KG and 10 KG packs",
+      "Fresh Wheat Atta (5 KG & 10 KG), Bajra Atta (2 KG & 5 KG), 7-Grain Multigrain Atta (5 KG & 10 KG) and Makki Atta (2 KG & 5 KG)",
+      "Stone-ground (Chakki) for natural taste, aroma and nutrition",
+      "Rich in natural dietary fiber and protein, with no preservatives",
+      "Free delivery, easy WhatsApp ordering",
     ],
   },
 ];
@@ -115,7 +118,11 @@ export function inStock(p: Product) {
 
 // "250 GM" -> "250g", "1 KG" -> "1kg". Used in product links (?size=1kg).
 export function sizeKey(p: Product) {
-  return p.weight.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/gm$/, "g");
+  const base = p.weight.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/gm$/, "g");
+  if (p.id.startsWith("bajra-")) return `bajra-${base}`;
+  if (p.id.startsWith("multigrain-")) return `multigrain-${base}`;
+  if (p.id.startsWith("makki-")) return `makki-${base}`;
+  return base;
 }
 
 // Stable product code, e.g. HDG-COW-1KG.
@@ -151,11 +158,43 @@ export const PRODUCTS: Product[] = [
   // Fresh atta: 5 KG first-order price ₹200 (MRP ₹250), 10 KG ₹400 (MRP ₹500)
   { id: "atta-5kg", type: "atta", name: "Haryanvi Atta", weight: "5 KG", mrp: 250, tag: "Bestseller" },
   { id: "atta-10kg", type: "atta", name: "Haryanvi Atta", weight: "10 KG", mrp: 500, tag: "Family Pack" },
+
+  // Bajra atta: 2 KG first-order price ₹81 (MRP ₹115, 30% OFF), 5 KG ₹202 (MRP ₹288, 30% OFF)
+  { id: "bajra-atta-2kg", type: "atta", name: "Haryanvi Bajra Atta", weight: "2 KG", mrp: 115, discount: 30, tag: "Bestseller" },
+  { id: "bajra-atta-5kg", type: "atta", name: "Haryanvi Bajra Atta", weight: "5 KG", mrp: 288, discount: 30, tag: "Family Pack" },
+
+  // Multigrain atta: 5 KG first-order price ₹280 (MRP ₹350), 10 KG ₹520 (MRP ₹650)
+  { id: "multigrain-atta-5kg", type: "atta", name: "Haryanvi Multigrain Atta", weight: "5 KG", mrp: 350, tag: "7 Grains" },
+  { id: "multigrain-atta-10kg", type: "atta", name: "Haryanvi Multigrain Atta", weight: "10 KG", mrp: 650, tag: "Family Pack" },
+
+  // Makki atta: 2 KG first-order price ₹120 (MRP ₹150), 5 KG ₹280 (MRP ₹350)
+  { id: "makki-atta-2kg", type: "atta", name: "Haryanvi Makki Atta", weight: "2 KG", mrp: 150, tag: "Bestseller" },
+  { id: "makki-atta-5kg", type: "atta", name: "Haryanvi Makki Atta", weight: "5 KG", mrp: 350, tag: "Family Pack" },
 ];
+
+export function discountFor(p: Product) {
+  return p.discount ?? FIRST_ORDER_DISCOUNT;
+}
+
+export function applyPriceOverride(p: Product, overrides?: PriceOverrides): Product {
+  const o = overrides?.[p.id];
+  if (!o) return p;
+  return {
+    ...p,
+    mrp: o.mrp,
+    ...(o.discount !== undefined ? { discount: o.discount } : {}),
+    ...(o.inStock !== undefined ? { inStock: o.inStock } : {}),
+  };
+}
+
+export function resolveProducts(overrides?: PriceOverrides): Product[] {
+  if (!overrides) return PRODUCTS;
+  return PRODUCTS.map((p) => applyPriceOverride(p, overrides));
+}
 
 // Price after the first-order discount, rounded to whole rupees.
 export function discountedPrice(p: Product) {
-  return Math.round((p.mrp * (100 - FIRST_ORDER_DISCOUNT)) / 100);
+  return Math.round((p.mrp * (100 - discountFor(p))) / 100);
 }
 
 export function rupees(n: number) {
@@ -164,6 +203,7 @@ export function rupees(n: number) {
 
 export function buildOrderMessage(p?: Product, qty = 1) {
   if (!p) return `Hello ${SITE.brand}! I would like to place an order.`;
+  const discount = discountFor(p);
   const price = discountedPrice(p);
   const lines = [
     `Hello ${SITE.brand}!`,
@@ -174,13 +214,13 @@ export function buildOrderMessage(p?: Product, qty = 1) {
     `Packing: ${p.weight}`,
     `MRP: ${rupees(p.mrp)}`,
   ];
-  if (FIRST_ORDER_DISCOUNT > 0) {
+  if (discount > 0) {
     lines.push(
-      `First Order Price (${FIRST_ORDER_DISCOUNT}% OFF): ${rupees(price)}`,
+      `First Order Price (${discount}% OFF): ${rupees(price)}`,
       `Quantity: ${qty}`,
       `Total: ${rupees(price * qty)} (You save ${rupees((p.mrp - price) * qty)})`,
       "",
-      `This is my first order, please apply the ${FIRST_ORDER_DISCOUNT}% first-order discount.`,
+      `This is my first order, please apply the ${discount}% first-order discount.`,
     );
   } else {
     lines.push(`Quantity: ${qty}`, `Total: ${rupees(p.mrp * qty)}`);

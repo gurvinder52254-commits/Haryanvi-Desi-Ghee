@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
-import { FIRST_ORDER_DISCOUNT, discountedPrice, inStock, productPath, rupees, type Product } from "@/config/site";
+import { discountFor, discountedPrice, inStock, productPath, rupees, type Product } from "@/config/site";
 import { productImage } from "@/lib/product-media";
 import {
   MAX_CART_ITEMS,
@@ -112,7 +112,9 @@ export function CartDrawer() {
   if (!mounted) return null;
 
   const t = cartTotals(items);
-  const offer = FIRST_ORDER_DISCOUNT > 0 && t.save > 0;
+  const offer = t.save > 0;
+  const discounts = new Set(items.map((i) => discountFor(i.product)).filter((d) => d > 0));
+  const singleDiscount = discounts.size === 1 ? [...discounts][0] : undefined;
   const set = (k: keyof Customer, v: string) => {
     setCustomer((c) => ({ ...c, [k]: v }));
     if (errors[k]) setErrors((e) => ({ ...e, [k]: undefined }));
@@ -284,7 +286,7 @@ export function CartDrawer() {
               {offer && (
                 <>
                   <div className="flex justify-between text-muted-foreground"><span>MRP total</span><s>{rupees(t.mrp)}</s></div>
-                  <div className="flex justify-between text-whatsapp"><span>First order discount ({FIRST_ORDER_DISCOUNT}% OFF)</span><span>-{rupees(t.save)}</span></div>
+                  <div className="flex justify-between text-whatsapp"><span>{singleDiscount ? `First order discount (${singleDiscount}% OFF)` : "First order discount"}</span><span>-{rupees(t.save)}</span></div>
                 </>
               )}
               <div className="flex justify-between text-muted-foreground"><span>Delivery</span><span className="font-semibold text-whatsapp">Free</span></div>

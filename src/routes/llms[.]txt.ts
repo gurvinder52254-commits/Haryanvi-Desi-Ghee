@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { listPublishedPosts } from "@/lib/blog";
-import { DELIVERY, FIRST_ORDER_DISCOUNT, GHEE_TYPES, SITE, discountedPrice, inStock, rupees } from "@/config/site";
+import { DELIVERY, FIRST_ORDER_DISCOUNT, GHEE_TYPES, SITE, discountFor, discountedPrice, inStock, rupees } from "@/config/site";
 import { productsOf } from "@/lib/product-schema";
 import { productFaqs } from "@/lib/product-faqs";
-import { ALL_SITE_FAQS } from "@/lib/site-faqs";
+import { readPriceOverrides } from "@/lib/product-prices.server";
+import { siteFaqGroups } from "@/lib/site-faqs";
 import { siteOrigin } from "@/lib/site-origin";
 
 // /llms.txt – a plain-text summary of the business for AI assistants and AI search
@@ -14,16 +15,16 @@ export const Route = createFileRoute("/llms.txt")({
     handlers: {
       GET: async ({ request }) => {
         const origin = siteOrigin(request);
-        const posts = await listPublishedPosts();
+        const [posts, overrides] = await Promise.all([listPublishedPosts(), readPriceOverrides()]);
         const zone = DELIVERY.zones[0];
         const lines: string[] = [
           `# ${SITE.brand}`,
           "",
-          `> ${SITE.brand} sells traditional village-style cow and buffalo desi ghee from Haryana, made by setting milk into curd, churning it into makkhan and slow-cooking it on a low flame, along with everyday cooking oil and stone-ground whole wheat fresh atta. Based in ${SITE.address}, India. Orders are taken on WhatsApp.`,
+          `> ${SITE.brand} sells traditional village-style cow and buffalo desi ghee from Haryana, made by setting milk into curd, churning it into makkhan and slow-cooking it on a low flame, along with everyday cooking oil and stone-ground fresh wheat atta, bajra atta, 7-grain multigrain atta and makki atta. Based in ${SITE.address}, India. Orders are taken on WhatsApp.`,
           "",
           "## Key facts",
           "",
-          ...GHEE_TYPES.map((t) => `- Haryanvi ${t.label}: ${productsOf(t).map((p) => p.weight).join(", ")} packs.`),
+          ...GHEE_TYPES.map((t) => `- Haryanvi ${t.label}: ${productsOf(t, overrides).map((p) => p.weight).join(", ")} packs.`),
           "- Ghee ingredients: only curd-churned milk makkhan. No vanaspati, palm oil, colour, essence or preservatives.",
           `- Delivery: free. ${zone ? `Delivered to ${zone.label} in ${zone.days}; ` : ""}dispatched within ${DELIVERY.dispatch}.`,
           ...(FIRST_ORDER_DISCOUNT > 0 ? [`- Offer: ${FIRST_ORDER_DISCOUNT}% off the first order.`] : []),
@@ -36,9 +37,10 @@ export const Route = createFileRoute("/llms.txt")({
         ];
         for (const type of GHEE_TYPES) {
           lines.push(`### [Haryanvi ${type.label}](${origin}/products/${type.slug})`, "", type.description, "");
-          for (const p of productsOf(type)) {
-            const offer = FIRST_ORDER_DISCOUNT > 0 ? `, first order ${rupees(discountedPrice(p))}` : "";
-            lines.push(`- ${p.weight}: ${rupees(p.mrp)}${offer}${inStock(p) ? "" : " (out of stock)"}`);
+          for (const p of productsOf(type, overrides)) {
+            const discount = discountFor(p);
+            const offer = discount > 0 ? `, first order ${rupees(discountedPrice(p))} (${discount}% OFF)` : "";
+            lines.push(`- ${p.name} ${p.weight}: ${rupees(p.mrp)}${offer}${inStock(p) ? "" : " (out of stock)"}`);
           }
           lines.push("");
         }
@@ -61,13 +63,13 @@ export const Route = createFileRoute("/llms.txt")({
         );
         const seen = new Set<string>();
         for (const type of GHEE_TYPES) {
-          for (const f of productFaqs(type)) {
+          for (const f of productFaqs(type, overrides)) {
             if (seen.has(f.q)) continue;
             seen.add(f.q);
             lines.push(`**${f.q}**`, f.a, "");
           }
         }
-        for (const f of ALL_SITE_FAQS) {
+        for (const f of siteFaqGroups(overrides).flatMap((g) => g.faqs)) {
           if (seen.has(f.q)) continue;
           seen.add(f.q);
           lines.push(`**${f.q}**`, f.a, "");

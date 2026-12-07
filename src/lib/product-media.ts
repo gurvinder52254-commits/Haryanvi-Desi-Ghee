@@ -1,6 +1,17 @@
 import atta10kg from "@/assets/atta-10kg.jpg";
 import atta5kg from "@/assets/atta-5kg.jpg";
 import attaFront from "@/assets/atta-front.jpg";
+import bajraAtta2kg from "@/assets/bajra-atta-2kg.jpg";
+import bajraAtta5kg from "@/assets/bajra-atta-5kg.jpg";
+import bajraAttaFront from "@/assets/bajra-atta-front.jpg";
+import makki2kgBack from "@/assets/makki-atta-2kg-back.jpg";
+import makki2kgFront from "@/assets/makki-atta-2kg-front.jpg";
+import makki5kgBack from "@/assets/makki-atta-5kg-back.jpg";
+import makki5kgFront from "@/assets/makki-atta-5kg-front.jpg";
+import multigrain10kgBack from "@/assets/multigrain-atta-10kg-back.jpg";
+import multigrain10kgFront from "@/assets/multigrain-atta-10kg-front.jpg";
+import multigrain5kgBack from "@/assets/multigrain-atta-5kg-back.jpg";
+import multigrain5kgFront from "@/assets/multigrain-atta-5kg-front.jpg";
 import buffaloGhee5kg from "@/assets/buffalo-ghee-5kg.png";
 import buffaloGheeJar from "@/assets/buffalo-ghee-jar.png";
 import cowGhee5kg from "@/assets/cow-ghee-5kg.png";
@@ -19,12 +30,24 @@ const SIZE_IMAGES: Record<string, string> = {
   "5kg": cowGhee5kg,
   "buffalo-5kg": buffaloGhee5kg,
   "oil-5l": oil5lJug,
+  "bajra-atta-2kg": bajraAttaFront,
+  "bajra-atta-5kg": bajraAttaFront,
+  "multigrain-atta-5kg": multigrain5kgFront,
+  "multigrain-atta-10kg": multigrain10kgFront,
+  "makki-atta-2kg": makki2kgFront,
+  "makki-atta-5kg": makki5kgFront,
 };
 
 // Optional back-of-pack / nutrition photo for a specific pack size.
 const BACK_IMAGES: Record<string, string> = {
   "atta-5kg": atta5kg,
   "atta-10kg": atta10kg,
+  "bajra-atta-2kg": bajraAtta2kg,
+  "bajra-atta-5kg": bajraAtta5kg,
+  "multigrain-atta-5kg": multigrain5kgBack,
+  "multigrain-atta-10kg": multigrain10kgBack,
+  "makki-atta-2kg": makki2kgBack,
+  "makki-atta-5kg": makki5kgBack,
 };
 
 export function productImage(type: GheeType, productId?: string) {

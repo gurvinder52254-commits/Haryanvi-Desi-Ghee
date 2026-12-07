@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { GHEE_TYPES, PRODUCTS, whatsappLink } from "@/config/site";
+import { GHEE_TYPES, resolveProducts, whatsappLink } from "@/config/site";
+import { useProductOverrides } from "@/lib/product-prices";
 import { CartButton, CartDrawer } from "@/components/cart";
 
 // Links work from every page: "/#products" scrolls on the home page and
@@ -102,6 +103,8 @@ export function Header({ overHero = false }: { overHero?: boolean }) {
 }
 
 export function Footer() {
+  const overrides = useProductOverrides();
+  const products = resolveProducts(overrides);
   return (
     <footer className="bg-overlay px-5 pt-16 pb-8 text-primary-foreground">
       <div className="mx-auto grid max-w-7xl gap-10 md:grid-cols-4">
@@ -134,9 +137,11 @@ export function Footer() {
             <div key={t.id} className="mt-3">
               <p className="text-sm font-semibold opacity-90">{t.label}</p>
               <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm opacity-80">
-                {PRODUCTS.filter((p) => p.type === t.id).map((p) => (
+                {products.filter((p) => p.type === t.id).map((p) => (
                   <li key={p.id}>
-                    <a href={whatsappLink(p)} target="_blank" rel="noopener noreferrer" className="hover:text-gold" aria-label={`Order ${t.label} ${p.weight} on WhatsApp`}>{p.weight}</a>
+                    <a href={whatsappLink(p)} target="_blank" rel="noopener noreferrer" className="hover:text-gold" aria-label={`Order ${p.name} ${p.weight} on WhatsApp`}>
+                      {p.id.startsWith("bajra-") ? `Bajra ${p.weight}` : p.id.startsWith("multigrain-") ? `Multigrain ${p.weight}` : p.id.startsWith("makki-") ? `Makki ${p.weight}` : p.weight}
+                    </a>
                   </li>
                 ))}
               </ul>

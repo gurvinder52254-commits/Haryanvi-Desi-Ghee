@@ -3,20 +3,21 @@
 // so new packs, price changes and new reviews show up automatically.
 import {
   DELIVERY,
-  PRODUCTS,
   PRODUCT_CATEGORY,
   SITE,
   inStock,
   productPath,
+  resolveProducts,
   skuFor,
   type GheeTypeInfo,
+  type PriceOverrides,
   type Product,
 } from "@/config/site";
 import type { RatingSummary, Review } from "@/lib/reviews";
 import { absoluteUrl, productImage } from "@/lib/product-media";
 
-export function productsOf(type: GheeTypeInfo) {
-  return PRODUCTS.filter((p) => p.type === type.id);
+export function productsOf(type: GheeTypeInfo, overrides?: PriceOverrides) {
+  return resolveProducts(overrides).filter((p) => p.type === type.id);
 }
 
 export function productPageUrl(type: GheeTypeInfo) {
@@ -69,8 +70,8 @@ function variant(type: GheeTypeInfo, p: Product, image: string) {
   };
 }
 
-export function productSchema(type: GheeTypeInfo, reviews: Review[], summary: RatingSummary) {
-  const products = productsOf(type);
+export function productSchema(type: GheeTypeInfo, reviews: Review[], summary: RatingSummary, overrides?: PriceOverrides) {
+  const products = productsOf(type, overrides);
   const image = absoluteUrl(productImage(type.id));
   const url = productPageUrl(type);
 

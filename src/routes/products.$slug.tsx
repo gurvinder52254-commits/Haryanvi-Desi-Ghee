@@ -6,9 +6,9 @@ import { ShieldCheckIcon, TruckIcon } from "@/components/trust-strip";
 import { AttaIcon, BuffaloIcon, CowIcon, OilIcon } from "@/components/ghee-icons";
 import {
   DELIVERY,
-  FIRST_ORDER_DISCOUNT,
   GHEE_TYPES,
   SITE,
+  discountFor,
   discountedPrice,
   inStock,
   rupees,
@@ -18,6 +18,7 @@ import {
   type GheeType,
 } from "@/config/site";
 import { getProductReviews } from "@/lib/reviews";
+import { getProductPrices, useProductOverrides } from "@/lib/product-prices";
 import { absoluteUrl, productBackImage, productImage } from "@/lib/product-media";
 import { productPageUrl, productSchema, productsOf } from "@/lib/product-schema";
 import { productFaqs } from "@/lib/product-faqs";
@@ -33,13 +34,16 @@ export const Route = createFileRoute("/products/$slug")({
   loader: async ({ params }) => {
     const type = GHEE_TYPES.find((t) => t.slug === params.slug);
     if (!type) throw notFound();
-    const { reviews, summary } = await getProductReviews({ data: { product: type.id } });
-    return { typeId: type.id, reviews, summary };
+    const [{ reviews, summary }, priceOverrides] = await Promise.all([
+      getProductReviews({ data: { product: type.id } }),
+      getProductPrices(),
+    ]);
+    return { typeId: type.id, reviews, summary, priceOverrides };
   },
   head: ({ loaderData }) => {
     if (!loaderData) return { meta: [{ title: "Product not found – Haryanvi Desi Ghee" }, { name: "robots", content: "noindex" }] };
     const type = GHEE_TYPES.find((t) => t.id === loaderData.typeId) ?? GHEE_TYPES[0]!;
-    const products = productsOf(type);
+    const products = productsOf(type, loaderData.priceOverrides);
     const prices = products.map((p) => p.mrp);
     const oneKg = products.find((p) => sizeKey(p) === "1kg") ?? products[0];
     // Kept under ~60 / ~160 characters so Google shows them in full.
@@ -49,7 +53,7 @@ export const Route = createFileRoute("/products/$slug")({
       type.kind === "oil"
         ? `Haryanvi ${type.label.toLowerCase()} for everyday Indian cooking. ${sizes}`
         : type.kind === "atta"
-          ? `Stone-ground Haryanvi Swad Home Made Fresh Atta from 100% whole wheat. ${sizes}`
+          ? `Stone-ground Haryanvi Swad Fresh Atta, Bajra Atta, Multigrain Atta and Makki Atta. ${sizes}`
           : `Pure Haryanvi ${type.label.toLowerCase()}, slow-cooked from curd-churned makkhan. ${sizes}`;
     const url = productPageUrl(type);
     const image = absoluteUrl(productImage(type.id));
@@ -63,7 +67,7 @@ export const Route = createFileRoute("/products/$slug")({
             type.kind === "oil"
               ? "cooking oil, cooking oil price 1 liter, cooking oil 5 liter price, cooking oil 2 liter, buy cooking oil online, cooking oil mohali"
               : type.kind === "atta"
-                ? "fresh atta, chakki atta, whole wheat atta, atta 5kg price, atta 10kg price, haryanvi swad atta, buy atta online"
+                ? "fresh atta, chakki atta, whole wheat atta, bajra atta, multigrain atta, makki atta, corn flour, 7 grain atta, atta 5kg price, atta 10kg price, haryanvi swad atta, buy atta online"
                 : `${type.label.toLowerCase()}, haryanvi ${type.label.toLowerCase()}, ${type.label.toLowerCase()} price 1kg, buy ${type.label.toLowerCase()} online, pure desi ghee`,
         },
         { property: "og:type", content: "product" },
@@ -79,7 +83,7 @@ export const Route = createFileRoute("/products/$slug")({
       ],
       links: [{ rel: "canonical", href: url }],
       // One JSON-LD block per page: ProductGroup (all sizes) + BreadcrumbList + FAQPage.
-      scripts: [jsonLdScript(withFaqs(productSchema(type, loaderData.reviews, loaderData.summary), `/products/${type.slug}`, productFaqs(type)))],
+      scripts: [jsonLdScript(withFaqs(productSchema(type, loaderData.reviews, loaderData.summary, loaderData.priceOverrides), `/products/${type.slug}`, productFaqs(type, loaderData.priceOverrides)))],
     };
   },
   component: ProductPage,
@@ -100,25 +104,28 @@ function Stars({ value, className = "" }: { value: number; className?: string })
 
 function ProductPage() {
   const { typeId, reviews, summary } = Route.useLoaderData();
+  const overrides = useProductOverrides();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const type = GHEE_TYPES.find((t) => t.id === typeId) ?? GHEE_TYPES[0]!;
-  const products = productsOf(type);
+  const products = productsOf(type, overrides);
   const fallback = products.find((p) => sizeKey(p) === "1kg") ?? products[0]!;
   const selected = products.find((p) => sizeKey(p) === search.size) ?? fallback;
   const [qty, setQty] = useState(1);
   const [viewBack, setViewBack] = useState(false);
+  const discount = discountFor(selected);
   const offer = discountedPrice(selected);
-  const hasOffer = FIRST_ORDER_DISCOUNT > 0 && offer < selected.mrp;
+  const hasOffer = discount > 0 && offer < selected.mrp;
   const available = inStock(selected);
   const other = GHEE_TYPES.find((t) => t.id !== type.id);
   const Icon = TYPE_ICON[type.id];
   const OtherIcon = other ? TYPE_ICON[other.id] : null;
-  const faqs = productFaqs(type);
+  const faqs = productFaqs(type, overrides);
   const noun = type.kind === "oil" ? "oil" : type.kind === "atta" ? "atta" : "ghee";
   const frontImg = productImage(type.id, selected.id);
   const backImg = productBackImage(selected.id);
   const displayedImg = backImg && viewBack ? backImg : frontImg;
+  const hasMultipleVarieties = new Set(products.map((p) => p.name)).size > 1;
 
   const choose = (key: string) => {
     setQty(1);
@@ -148,7 +155,7 @@ function ProductPage() {
                 <img
                   key={`${selected.id}-${viewBack ? "back" : "front"}`}
                   src={displayedImg}
-                  alt={`Haryanvi ${type.label} ${selected.weight} ${type.kind === "oil" || type.kind === "atta" ? "pack" : "jar"}`}
+                  alt={`${selected.name} ${selected.weight} ${type.kind === "oil" || type.kind === "atta" ? "pack" : "jar"}`}
                   width={1024}
                   height={1024}
                   className={`aspect-square w-full ${type.kind === "atta" ? "object-contain" : "object-cover"}`}
@@ -184,7 +191,9 @@ function ProductPage() {
               <p className="flex items-center gap-2 text-base font-semibold text-earth">
                 <Icon className="h-6 w-6" /> {type.hindi}
               </p>
-              <h1 className="mt-2 text-4xl font-bold leading-tight text-primary sm:text-5xl">Haryanvi {type.label}</h1>
+              <h1 className="mt-2 text-4xl font-bold leading-tight text-primary sm:text-5xl">
+                {hasMultipleVarieties ? selected.name : `Haryanvi ${type.label}`}
+              </h1>
 
               {summary.count > 0 ? (
                 <a href="#product-reviews" className="mt-3 inline-flex items-center gap-2 text-sm">
@@ -204,6 +213,7 @@ function ProductPage() {
                 <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
                   {products.map((p) => {
                     const active = p.id === selected.id;
+                    const variety = p.name.replace(/^Haryanvi /, "");
                     return (
                       <button
                         key={p.id}
@@ -212,6 +222,9 @@ function ProductPage() {
                         onClick={() => choose(sizeKey(p))}
                         className={`rounded-xl border-2 px-3 py-3 text-center transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-gold/40 ${active ? "border-gold bg-primary text-primary-foreground shadow-warm" : "border-border bg-card text-primary hover:border-gold/60"}`}
                       >
+                        {hasMultipleVarieties && (
+                          <span className={`block text-[11px] font-semibold uppercase tracking-wide ${active ? "text-gold" : "text-earth"}`}>{variety}</span>
+                        )}
                         <span className="block font-bold">{p.weight}</span>
                         <span className={`block text-sm ${active ? "opacity-85" : "text-muted-foreground"}`}>{rupees(p.mrp)}</span>
                       </button>
@@ -229,7 +242,7 @@ function ProductPage() {
                 </div>
                 {hasOffer && (
                   <p className="mt-2 rounded-lg bg-whatsapp/10 px-3 py-2 text-sm text-foreground">
-                    <span className="font-bold text-whatsapp">First order offer:</span> pay <span className="font-bold">{rupees(offer)}</span> ({FIRST_ORDER_DISCOUNT}% OFF) on your first order.
+                    <span className="font-bold text-whatsapp">First order offer:</span> pay <span className="font-bold">{rupees(offer)}</span> ({discount}% OFF) on your first order.
                   </p>
                 )}
                 <p className={`mt-3 text-sm font-semibold ${available ? "text-whatsapp" : "text-destructive"}`}>{available ? "● In stock" : "● Out of stock"}</p>
@@ -282,7 +295,9 @@ function ProductPage() {
                 <dt className="text-muted-foreground">Type</dt>
                 <dd className="font-semibold text-primary">{type.label} ({type.hindi})</dd>
                 <dt className="text-muted-foreground">Pack sizes</dt>
-                <dd className="font-semibold text-primary">{products.map((p) => p.weight).join(" · ")}</dd>
+                <dd className="font-semibold text-primary">
+                  {products.map((p) => (hasMultipleVarieties ? `${p.name.replace(/^Haryanvi /, "")} ${p.weight}` : p.weight)).join(" · ")}
+                </dd>
                 <dt className="text-muted-foreground">Made in</dt>
                 <dd className="font-semibold text-primary">India</dd>
               </dl>

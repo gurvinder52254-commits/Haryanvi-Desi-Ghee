@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
-import { FIRST_ORDER_DISCOUNT, PRODUCTS, SITE, discountedPrice, rupees, whatsappTextLink, type Product } from "@/config/site";
+import { PRODUCTS, SITE, applyPriceOverride, discountFor, discountedPrice, rupees, whatsappTextLink, type Product } from "@/config/site";
+import { useProductOverrides } from "@/lib/product-prices";
 
 // Shopping cart, kept in the visitor's browser (localStorage) so it survives page
 // changes and reloads. Orders are sent on WhatsApp; nothing is stored on the server.
@@ -78,6 +79,7 @@ function subscribe(fn: () => void) {
 
 /** Cart items with their product details. Empty during server rendering. */
 export function useCart(): CartItem[] {
+  const overrides = useProductOverrides();
   const snap = useSyncExternalStore(
     subscribe,
     () => {
@@ -88,7 +90,7 @@ export function useCart(): CartItem[] {
   );
   return snap.flatMap((l) => {
     const product = productById(l.id);
-    return product ? [{ ...l, product }] : [];
+    return product ? [{ ...l, product: applyPriceOverride(product, overrides) }] : [];
   });
 }
 
@@ -173,20 +175,26 @@ export function validateCustomer(c: Customer) {
 
 export function buildCartMessage(items: CartItem[], c: Customer) {
   const t = cartTotals(items);
-  const offer = FIRST_ORDER_DISCOUNT > 0 && t.save > 0;
+  const offer = t.save > 0;
+  const discounts = new Set(items.map((i) => discountFor(i.product)).filter((d) => d > 0));
+  const singleDiscount = discounts.size === 1 ? [...discounts][0] : undefined;
   const lines: string[] = [`Hello ${SITE.brand}!`, "", "I want to order these products:", ""];
   items.forEach((i, n) => {
-    const each = offer ? discountedPrice(i.product) : i.product.mrp;
+    const each = discountFor(i.product) > 0 ? discountedPrice(i.product) : i.product.mrp;
     lines.push(`${n + 1}. ${i.product.name} – ${i.product.weight}`);
-    lines.push(`   Qty: ${i.qty} × ${rupees(each)} = ${rupees(each * i.qty)}${offer ? ` (MRP ${rupees(i.product.mrp)} each)` : ""}`);
+    lines.push(`   Qty: ${i.qty} × ${rupees(each)} = ${rupees(each * i.qty)}${each < i.product.mrp ? ` (MRP ${rupees(i.product.mrp)} each)` : ""}`);
   });
   lines.push("", `Total items: ${t.count}`, `MRP total: ${rupees(t.mrp)}`);
-  if (offer) lines.push(`First order discount (${FIRST_ORDER_DISCOUNT}% OFF): -${rupees(t.save)}`);
+  if (offer) {
+    lines.push(singleDiscount ? `First order discount (${singleDiscount}% OFF): -${rupees(t.save)}` : `First order discount: -${rupees(t.save)}`);
+  }
   lines.push(`Total to pay: ${rupees(offer ? t.pay : t.mrp)}`, "Delivery: Free", "", "My details:");
   lines.push(`Name: ${c.name.trim()}`);
   if (c.address.trim()) lines.push(`Address: ${c.address.trim().replace(/\s*\n\s*/g, ", ")}`);
   lines.push("");
-  if (offer) lines.push(`This is my first order, please apply the ${FIRST_ORDER_DISCOUNT}% first-order discount.`);
+  if (offer) {
+    lines.push(singleDiscount ? `This is my first order, please apply the ${singleDiscount}% first-order discount.` : "This is my first order, please apply the first-order discount.");
+  }
   lines.push("Please share the order confirmation and delivery details.");
   return lines.join("\n");
 }

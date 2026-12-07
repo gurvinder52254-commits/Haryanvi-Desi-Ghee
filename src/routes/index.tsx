@@ -2,15 +2,16 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import poster from "@/assets/hero-poster.jpg";
 import village from "@/assets/village.jpg";
-import { FIRST_ORDER_DISCOUNT, GHEE_TYPES, PRODUCTS, SITE, discountedPrice, gheeType, productPath, rupees, whatsappLink, type GheeType, type Product } from "@/config/site";
-import { AttaIcon, BuffaloIcon, CowIcon, OilIcon } from "@/components/ghee-icons";
+import { GHEE_TYPES, SITE, discountFor, discountedPrice, gheeType, productPath, resolveProducts, rupees, whatsappLink, type GheeType, type Product } from "@/config/site";
+import { BuffaloIcon, CowIcon, OilIcon, AttaIcon } from "@/components/ghee-icons";
 import { Footer, Header, WaIcon } from "@/components/site-layout";
 import { AddToCartButton } from "@/components/cart";
 import { TrustStrip } from "@/components/trust-strip";
 import { FaqList } from "@/components/faq-list";
 import { faqPageSchema, jsonLdScript } from "@/lib/seo";
-import { HOME_FAQS } from "@/lib/site-faqs";
+import { homeFaqs } from "@/lib/site-faqs";
 import { productImage } from "@/lib/product-media";
+import { getProductPrices, useProductOverrides } from "@/lib/product-prices";
 import { addReview, getReviews, reviewInputSchema, type Review } from "@/lib/reviews";
 
 const SITE_SCHEMA = {
@@ -39,10 +40,14 @@ const SITE_SCHEMA = {
 };
 
 export const Route = createFileRoute("/")({
-  head: () => ({
+  loader: async () => {
+    const [reviews, priceOverrides] = await Promise.all([getReviews(), getProductPrices()]);
+    return { reviews, priceOverrides };
+  },
+  head: ({ loaderData }) => ({
     meta: [
       { title: "Haryanvi Desi Ghee – Asli Haryane Ka Desi Swad" },
-      { name: "description", content: "Traditional Haryanvi cow and buffalo desi ghee in 250 GM to 5 KG packs, cooking oil in 1, 2 and 5 liter packs, and fresh chakki atta in 5 KG and 10 KG packs. Order easily on WhatsApp." },
+      { name: "description", content: "Traditional Haryanvi cow and buffalo desi ghee in 250 GM to 5 KG packs, cooking oil in 1, 2 and 5 liter packs, plus stone-ground fresh wheat atta, bajra atta, 7-grain multigrain atta and makki atta. Order easily on WhatsApp." },
       { property: "og:title", content: "Haryanvi Desi Ghee – Asli Haryane Ka Desi Swad" },
       { property: "og:description", content: "Traditional taste from Haryana. Order your desi ghee directly on WhatsApp." },
       { property: "og:type", content: "website" },
@@ -53,10 +58,9 @@ export const Route = createFileRoute("/")({
     // instead of the hosting company's name. "<" is escaped for safety.
     scripts: [
       { type: "application/ld+json", children: JSON.stringify(SITE_SCHEMA).replace(/</g, "\x5cu003c") },
-      jsonLdScript({ "@context": "https://schema.org", ...faqPageSchema("/", HOME_FAQS) }),
+      jsonLdScript({ "@context": "https://schema.org", ...faqPageSchema("/", homeFaqs(loaderData?.priceOverrides)) }),
     ],
   }),
-  loader: () => getReviews(),
   component: Index,
 });
 
@@ -130,8 +134,9 @@ function SectionTitle({ eyebrow, title }: { eyebrow: string; title: string }) {
 
 function ProductCard({ p, i }: { p: Product; i: number }) {
   const [qty, setQty] = useState(1);
+  const discount = discountFor(p);
   const price = discountedPrice(p);
-  const hasOffer = FIRST_ORDER_DISCOUNT > 0 && price < p.mrp;
+  const hasOffer = discount > 0 && price < p.mrp;
   return (
     <div className="reveal group flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-warm transition duration-500 hover:-translate-y-2" style={{ transitionDelay: `${i * 80}ms` }}>
       <div className={`relative aspect-square overflow-hidden ${p.type === "atta" ? "bg-white px-6 pb-4 pt-12" : "bg-secondary"}`}>
@@ -158,7 +163,7 @@ function ProductCard({ p, i }: { p: Product; i: number }) {
           {hasOffer && (
             <>
               <s className="text-lg text-muted-foreground" aria-label={`Original price ${rupees(p.mrp)}`}>{rupees(p.mrp)}</s>
-              <span className="rounded-full bg-whatsapp/15 px-2.5 py-0.5 text-xs font-bold text-whatsapp">{FIRST_ORDER_DISCOUNT}% OFF</span>
+              <span className="rounded-full bg-whatsapp/15 px-2.5 py-0.5 text-xs font-bold text-whatsapp">{discount}% OFF</span>
             </>
           )}
         </div>
@@ -237,8 +242,9 @@ function GheeTypeFilter({ value, onChange }: { value: GheeType; onChange: (t: Gh
 
 function Products() {
   const [type, setType] = useState<GheeType>("cow");
+  const overrides = useProductOverrides();
   const switched = useRef(false);
-  const shown = PRODUCTS.filter((p) => p.type === type);
+  const shown = resolveProducts(overrides).filter((p) => p.type === type);
   const label = GHEE_TYPES.find((t) => t.id === type)?.label ?? "";
 
   // Cards fade in on scroll. Cards that appear after switching type are already
@@ -503,7 +509,7 @@ function ReviewForm({ onAdded }: { onAdded: (reviews: Review[]) => void }) {
 
 function Reviews() {
   const initial = Route.useLoaderData();
-  const [reviews, setReviews] = useState<Review[]>(initial ?? []);
+  const [reviews, setReviews] = useState<Review[]>(initial?.reviews ?? []);
 
   return (
     <section id="reviews" className="scroll-mt-20 bg-secondary px-5 py-24">
@@ -541,11 +547,12 @@ function Reviews() {
 }
 
 function HomeFaq() {
+  const overrides = useProductOverrides();
   return (
     <section id="faq" className="scroll-mt-20 px-5 py-24">
       <div className="mx-auto max-w-3xl">
         <SectionTitle eyebrow="FAQ" title="Frequently Asked Questions" />
-        <FaqList faqs={HOME_FAQS} />
+        <FaqList faqs={homeFaqs(overrides)} />
         <div className="mt-10 text-center">
           <a href="/faq" className="inline-flex rounded-full border-2 border-primary px-8 py-3 font-semibold text-primary transition hover:bg-primary hover:text-primary-foreground">
             View all FAQs

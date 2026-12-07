@@ -1,11 +1,13 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { adminLogin, adminLogout, getAdminStatus } from "@/lib/admin-auth";
 import { adminDeletePost, adminListPosts, adminSavePost, postInputSchema, slugify, type BlogPost, type PostInput } from "@/lib/blog";
 import { formatDate } from "@/components/article-body";
 import { LAB_REPORT_ACCEPT, LAB_REPORT_MAX_MB, LAB_REPORT_URL, LAB_TEXT_MAX, checkLabReportFile, formatBytes, getLabReport, type LabReportInfo } from "@/lib/lab-report";
+import { adminGetProductPrices, adminResetProductPrice, adminSaveProductPrices, useProductPricesController } from "@/lib/product-prices";
+import { productImage } from "@/lib/product-media";
 import { adminSeoAudit, type SeoAuditResult } from "@/lib/seo-audit";
-import { SITE } from "@/config/site";
+import { GHEE_TYPES, PRODUCTS, SITE, applyPriceOverride, discountFor, discountedPrice, inStock, rupees, skuFor, type GheeType, type PriceOverride, type PriceOverrides, type Product } from "@/config/site";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({
@@ -70,6 +72,7 @@ function AdminPage() {
 
 const TABS = [
   { id: "blog", label: "Blog Posts" },
+  { id: "products", label: "Products" },
   { id: "lab", label: "Lab Report" },
   { id: "seo", label: "SEO Check" },
 ] as const;
@@ -78,7 +81,7 @@ function AdminTabs({ onSessionExpired }: { onSessionExpired: () => void }) {
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("blog");
   return (
     <div>
-      <div role="tablist" aria-label="Admin sections" className="mb-8 inline-flex rounded-full bg-card p-1 shadow-warm">
+      <div role="tablist" aria-label="Admin sections" className="mb-8 inline-flex flex-wrap rounded-full bg-card p-1 shadow-warm">
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -93,6 +96,7 @@ function AdminTabs({ onSessionExpired }: { onSessionExpired: () => void }) {
         ))}
       </div>
       {tab === "blog" && <BlogManager onSessionExpired={onSessionExpired} />}
+      {tab === "products" && <ProductsManager onSessionExpired={onSessionExpired} />}
       {tab === "lab" && <LabReportManager onSessionExpired={onSessionExpired} />}
       {tab === "seo" && <SeoChecker onSessionExpired={onSessionExpired} />}
     </div>
@@ -127,7 +131,7 @@ function LoginForm({ onLoggedIn }: { onLoggedIn: () => void }) {
       }}
     >
       <h1 className="text-center font-display text-3xl font-bold text-primary">Admin Login</h1>
-      <p className="mt-2 text-center text-muted-foreground">Log in to manage blog posts and the lab report.</p>
+      <p className="mt-2 text-center text-muted-foreground">Log in to manage blog posts, product prices and the lab report.</p>
       <label className="mt-6 block text-sm font-semibold text-primary">
         Password
         <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className={input} />
@@ -408,6 +412,312 @@ function sendLabReport(method: "POST" | "DELETE", body: FormData | null, onProgr
     xhr.onerror = () => reject(new Error("Network error. Please check your internet connection and try again."));
     xhr.send(body);
   });
+}
+
+// ---------- Products & Prices ----------
+
+type ProductDraft = { mrp: string; discount: string; inStock: boolean };
+
+function draftFrom(p: Product, saved?: PriceOverrides): ProductDraft {
+  const o = saved?.[p.id];
+  return {
+    mrp: String(o?.mrp ?? p.mrp),
+    discount: String(o?.discount ?? discountFor(p)),
+    inStock: o?.inStock ?? inStock(p),
+  };
+}
+
+function buildAllDrafts(saved: PriceOverrides): Record<string, ProductDraft> {
+  const out: Record<string, ProductDraft> = {};
+  for (const p of PRODUCTS) out[p.id] = draftFrom(p, saved);
+  return out;
+}
+
+function parseDraft(d: ProductDraft): { value?: PriceOverride; error?: string } {
+  const mrpNum = Number(d.mrp);
+  if (!Number.isFinite(mrpNum) || !Number.isInteger(mrpNum) || mrpNum < 1 || mrpNum > 1_000_000) {
+    return { error: "MRP must be a whole number between ₹1 and ₹10,00,000." };
+  }
+  const discNum = Number(d.discount);
+  if (!Number.isFinite(discNum) || !Number.isInteger(discNum) || discNum < 0 || discNum > 90) {
+    return { error: "Discount must be a whole number from 0 to 90%." };
+  }
+  return { value: { mrp: mrpNum, discount: discNum, inStock: d.inStock } };
+}
+
+function isRowDirty(p: Product, draft: ProductDraft, saved: PriceOverrides) {
+  const base = draftFrom(p, saved);
+  return draft.mrp !== base.mrp || draft.discount !== base.discount || draft.inStock !== base.inStock;
+}
+
+function ProductsManager({ onSessionExpired }: { onSessionExpired: () => void }) {
+  const router = useRouter();
+  const { setOverrides } = useProductPricesController();
+  const [saved, setSaved] = useState<PriceOverrides | null>(null);
+  const [drafts, setDrafts] = useState<Record<string, ProductDraft>>({});
+  const [filter, setFilter] = useState<GheeType | "all">("all");
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+
+  async function load() {
+    try {
+      const data = await adminGetProductPrices();
+      setSaved(data);
+      setDrafts(buildAllDrafts(data));
+      setOverrides(data);
+    } catch (err) {
+      const msg = errMessage(err, "Could not load product prices.");
+      if (msg.startsWith("Not authorised")) onSessionExpired();
+      else setError(msg);
+    }
+  }
+
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const currentSaved = saved ?? {};
+  const dirtyProducts = PRODUCTS.filter((p) => drafts[p.id] && isRowDirty(p, drafts[p.id]!, currentSaved));
+  const groups = filter === "all" ? GHEE_TYPES : GHEE_TYPES.filter((t) => t.id === filter);
+
+  function updateDraft(id: string, patch: Partial<ProductDraft>) {
+    setDrafts((prev) => ({
+      ...prev,
+      [id]: { ...(prev[id] ?? { mrp: "", discount: "0", inStock: true }), ...patch },
+    }));
+  }
+
+  async function saveIds(ids: string[]) {
+    if (!ids.length) return;
+    setError("");
+    setNotice("");
+    const updates: Record<string, PriceOverride> = {};
+    for (const id of ids) {
+      const p = PRODUCTS.find((x) => x.id === id);
+      const d = drafts[id];
+      if (!p || !d) continue;
+      const parsed = parseDraft(d);
+      if (parsed.error || !parsed.value) {
+        setError(`${p.name} (${p.weight}): ${parsed.error}`);
+        return;
+      }
+      updates[id] = parsed.value;
+    }
+    setSavingId(ids.length > 1 ? "__all__" : (ids[0] ?? null));
+    try {
+      const next = await adminSaveProductPrices({ data: { updates } });
+      setSaved(next);
+      setDrafts(buildAllDrafts(next));
+      setOverrides(next);
+      await router.invalidate();
+      setNotice(ids.length === 1 ? "Product price updated." : `${ids.length} product prices updated.`);
+    } catch (err) {
+      const msg = errMessage(err, "Could not save product prices.");
+      if (msg.startsWith("Not authorised")) onSessionExpired();
+      else setError(msg);
+    } finally {
+      setSavingId(null);
+    }
+  }
+
+  async function resetProduct(p: Product) {
+    setError("");
+    setNotice("");
+    setSavingId(p.id);
+    try {
+      const next = await adminResetProductPrice({ data: { id: p.id } });
+      setSaved(next);
+      setDrafts(buildAllDrafts(next));
+      setOverrides(next);
+      await router.invalidate();
+      setNotice(`${p.name} (${p.weight}) reset to default price.`);
+    } catch (err) {
+      const msg = errMessage(err, "Could not reset price.");
+      if (msg.startsWith("Not authorised")) onSessionExpired();
+      else setError(msg);
+    } finally {
+      setSavingId(null);
+    }
+  }
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="font-display text-4xl font-bold text-primary">Products & Prices</h1>
+          <p className="text-muted-foreground">View all products and update MRP, discount % or stock status across the website.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <a href="/#products" target="_blank" rel="noopener noreferrer" className={btnGhost}>View Store</a>
+          {dirtyProducts.length > 0 && (
+            <button
+              type="button"
+              disabled={savingId !== null}
+              onClick={() => saveIds(dirtyProducts.map((p) => p.id))}
+              className={btnPrimary}
+            >
+              {savingId === "__all__" ? "Saving..." : `Save All (${dirtyProducts.length})`}
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="mt-6 flex flex-wrap gap-2" role="group" aria-label="Filter by category">
+        <button
+          type="button"
+          onClick={() => setFilter("all")}
+          className={`rounded-full px-4 py-2 text-sm font-semibold transition ${filter === "all" ? "bg-primary text-primary-foreground" : "border border-border bg-card text-foreground hover:bg-secondary"}`}
+        >
+          All ({PRODUCTS.length})
+        </button>
+        {GHEE_TYPES.map((t) => {
+          const count = PRODUCTS.filter((p) => p.type === t.id).length;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setFilter(t.id)}
+              className={`rounded-full px-4 py-2 text-sm font-semibold transition ${filter === t.id ? "bg-primary text-primary-foreground" : "border border-border bg-card text-foreground hover:bg-secondary"}`}
+            >
+              {t.label} ({count})
+            </button>
+          );
+        })}
+      </div>
+
+      {notice && <p role="status" className="mt-6 rounded-xl bg-primary/10 px-4 py-3 text-primary">{notice}</p>}
+      {error && <p role="alert" className="mt-6 rounded-xl bg-destructive/10 px-4 py-3 text-destructive">{error}</p>}
+
+      {saved === null ? (
+        <p className="mt-10 text-muted-foreground">Loading...</p>
+      ) : (
+        <div className="mt-8 space-y-8">
+          {groups.map((group) => {
+            const list = PRODUCTS.filter((p) => p.type === group.id);
+            return (
+              <section key={group.id} className="rounded-2xl bg-card p-5 shadow-warm sm:p-6">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-3">
+                  <div>
+                    <h2 className="font-display text-2xl font-bold text-primary">{group.label}</h2>
+                    <p className="text-xs text-muted-foreground">{group.hindi} · /products/{group.slug}</p>
+                  </div>
+                  <a href={`/products/${group.slug}`} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-earth hover:underline">
+                    Open page ↗
+                  </a>
+                </div>
+
+                <ul className="mt-4 space-y-4">
+                  {list.map((p) => {
+                    const draft = drafts[p.id] ?? draftFrom(p, currentSaved);
+                    const parsed = parseDraft(draft);
+                    const previewProduct: Product = parsed.value ? applyPriceOverride(p, { [p.id]: parsed.value }) : p;
+                    const sellPrice = discountedPrice(previewProduct);
+                    const discPct = discountFor(previewProduct);
+                    const dirty = isRowDirty(p, draft, currentSaved);
+                    const isCustom = Boolean(currentSaved[p.id]);
+                    const busy = savingId === p.id || savingId === "__all__";
+
+                    return (
+                      <li key={p.id} className="flex flex-col gap-4 rounded-xl border border-border bg-background p-4 lg:flex-row lg:items-center lg:justify-between">
+                        <div className="flex min-w-0 items-center gap-4">
+                          <img
+                            src={productImage(p.type, p.id)}
+                            alt={`${p.name} ${p.weight}`}
+                            className={`h-16 w-16 shrink-0 rounded-xl ${p.type === "atta" ? "bg-white object-contain p-1" : "bg-secondary object-cover"}`}
+                          />
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="font-bold text-primary">{p.name}</p>
+                              <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-bold text-primary">{p.weight}</span>
+                              {p.tag && <span className="rounded-full bg-gradient-gold px-2.5 py-0.5 text-xs font-semibold text-accent-foreground">{p.tag}</span>}
+                              {isCustom && <span className="rounded-full bg-whatsapp/15 px-2.5 py-0.5 text-xs font-bold text-whatsapp">Custom</span>}
+                            </div>
+                            <p className="mt-0.5 text-xs text-muted-foreground">
+                              SKU: {skuFor(p)} · Default: {rupees(p.mrp)} ({discountFor(p)}% OFF → {rupees(discountedPrice(p))})
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-end gap-3">
+                          <label className="block w-28 text-xs font-semibold text-primary">
+                            MRP (₹)
+                            <input
+                              type="number"
+                              min={1}
+                              max={1000000}
+                              step={1}
+                              value={draft.mrp}
+                              onChange={(e) => updateDraft(p.id, { mrp: e.target.value })}
+                              className={`${input} py-2 text-sm`}
+                            />
+                          </label>
+
+                          <label className="block w-24 text-xs font-semibold text-primary">
+                            Off (%)
+                            <input
+                              type="number"
+                              min={0}
+                              max={90}
+                              step={1}
+                              value={draft.discount}
+                              onChange={(e) => updateDraft(p.id, { discount: e.target.value })}
+                              className={`${input} py-2 text-sm`}
+                            />
+                          </label>
+
+                          <div className="min-w-28 rounded-xl bg-secondary px-3 py-2 text-xs">
+                            <span className="block text-muted-foreground">Selling Price</span>
+                            <span className="font-display text-lg font-bold text-earth">
+                              {parsed.value ? rupees(sellPrice) : "—"}
+                            </span>
+                            {parsed.value && discPct > 0 && (
+                              <span className="ml-1 font-semibold text-whatsapp">{discPct}% OFF</span>
+                            )}
+                          </div>
+
+                          <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-border bg-card px-3 py-2.5 text-xs font-semibold text-primary">
+                            <input
+                              type="checkbox"
+                              checked={draft.inStock}
+                              onChange={(e) => updateDraft(p.id, { inStock: e.target.checked })}
+                            />
+                            In stock
+                          </label>
+
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              disabled={!dirty || busy}
+                              onClick={() => saveIds([p.id])}
+                              className="rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              {savingId === p.id ? "Saving..." : "Save"}
+                            </button>
+                            {isCustom && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => resetProduct(p)}
+                                className="rounded-full border border-border bg-card px-3.5 py-2 text-sm font-semibold text-muted-foreground transition hover:text-destructive disabled:opacity-50"
+                              >
+                                Reset
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function LabReportManager({ onSessionExpired }: { onSessionExpired: () => void }) {
