@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Footer, Header, WaIcon } from "@/components/site-layout";
 import { AddToCartButton } from "@/components/cart";
 import { ShieldCheckIcon, TruckIcon } from "@/components/trust-strip";
-import { BuffaloIcon, CowIcon, OilIcon } from "@/components/ghee-icons";
+import { AttaIcon, BuffaloIcon, CowIcon, OilIcon } from "@/components/ghee-icons";
 import {
   DELIVERY,
   FIRST_ORDER_DISCOUNT,
@@ -18,7 +18,7 @@ import {
   type GheeType,
 } from "@/config/site";
 import { getProductReviews } from "@/lib/reviews";
-import { absoluteUrl, productImage } from "@/lib/product-media";
+import { absoluteUrl, productBackImage, productImage } from "@/lib/product-media";
 import { productPageUrl, productSchema, productsOf } from "@/lib/product-schema";
 import { productFaqs } from "@/lib/product-faqs";
 import { faqPageSchema, jsonLdScript, type Faq } from "@/lib/seo";
@@ -48,14 +48,24 @@ export const Route = createFileRoute("/products/$slug")({
     const description =
       type.kind === "oil"
         ? `Haryanvi ${type.label.toLowerCase()} for everyday Indian cooking. ${sizes}`
-        : `Pure Haryanvi ${type.label.toLowerCase()}, slow-cooked from curd-churned makkhan. ${sizes}`;
+        : type.kind === "atta"
+          ? `Stone-ground Haryanvi Swad Home Made Fresh Atta from 100% whole wheat. ${sizes}`
+          : `Pure Haryanvi ${type.label.toLowerCase()}, slow-cooked from curd-churned makkhan. ${sizes}`;
     const url = productPageUrl(type);
     const image = absoluteUrl(productImage(type.id));
     return {
       meta: [
         { title },
         { name: "description", content: description },
-        { name: "keywords", content: type.kind === "oil" ? "cooking oil, cooking oil price 1 liter, cooking oil 5 liter price, cooking oil 2 liter, buy cooking oil online, cooking oil mohali" : `${type.label.toLowerCase()}, haryanvi ${type.label.toLowerCase()}, ${type.label.toLowerCase()} price 1kg, buy ${type.label.toLowerCase()} online, pure desi ghee` },
+        {
+          name: "keywords",
+          content:
+            type.kind === "oil"
+              ? "cooking oil, cooking oil price 1 liter, cooking oil 5 liter price, cooking oil 2 liter, buy cooking oil online, cooking oil mohali"
+              : type.kind === "atta"
+                ? "fresh atta, chakki atta, whole wheat atta, atta 5kg price, atta 10kg price, haryanvi swad atta, buy atta online"
+                : `${type.label.toLowerCase()}, haryanvi ${type.label.toLowerCase()}, ${type.label.toLowerCase()} price 1kg, buy ${type.label.toLowerCase()} online, pure desi ghee`,
+        },
         { property: "og:type", content: "product" },
         { property: "og:title", content: `Haryanvi ${type.label} | ${SITE.brand}` },
         { property: "og:description", content: description },
@@ -76,7 +86,7 @@ export const Route = createFileRoute("/products/$slug")({
   notFoundComponent: ProductNotFound,
 });
 
-const TYPE_ICON: Record<GheeType, typeof CowIcon> = { cow: CowIcon, buffalo: BuffaloIcon, oil: OilIcon };
+const TYPE_ICON: Record<GheeType, typeof CowIcon> = { cow: CowIcon, buffalo: BuffaloIcon, oil: OilIcon, atta: AttaIcon };
 
 function Stars({ value, className = "" }: { value: number; className?: string }) {
   const full = Math.round(value);
@@ -97,6 +107,7 @@ function ProductPage() {
   const fallback = products.find((p) => sizeKey(p) === "1kg") ?? products[0]!;
   const selected = products.find((p) => sizeKey(p) === search.size) ?? fallback;
   const [qty, setQty] = useState(1);
+  const [viewBack, setViewBack] = useState(false);
   const offer = discountedPrice(selected);
   const hasOffer = FIRST_ORDER_DISCOUNT > 0 && offer < selected.mrp;
   const available = inStock(selected);
@@ -104,10 +115,14 @@ function ProductPage() {
   const Icon = TYPE_ICON[type.id];
   const OtherIcon = other ? TYPE_ICON[other.id] : null;
   const faqs = productFaqs(type);
-  const noun = type.kind === "oil" ? "oil" : "ghee";
+  const noun = type.kind === "oil" ? "oil" : type.kind === "atta" ? "atta" : "ghee";
+  const frontImg = productImage(type.id, selected.id);
+  const backImg = productBackImage(selected.id);
+  const displayedImg = backImg && viewBack ? backImg : frontImg;
 
   const choose = (key: string) => {
     setQty(1);
+    setViewBack(false);
     navigate({ search: { size: key }, replace: true, resetScroll: false });
   };
 
@@ -128,10 +143,41 @@ function ProductPage() {
 
         <section className="px-5 pb-16 pt-6 sm:pb-24">
           <div className="mx-auto grid max-w-7xl gap-10 lg:grid-cols-2 lg:gap-16">
-            <div className="relative overflow-hidden rounded-2xl bg-secondary shadow-warm lg:sticky lg:top-28 lg:self-start">
-              <img key={selected.id} src={productImage(type.id, selected.id)} alt={`Haryanvi ${type.label} ${selected.weight} ${type.kind === "oil" ? "pack" : "jar"}`} width={1024} height={1024} className="aspect-square w-full object-cover" />
-              <span className="absolute left-4 top-4 rounded-full bg-primary px-3 py-1 text-sm font-bold text-primary-foreground">{selected.weight}</span>
-              {selected.tag && <span className="absolute right-4 top-4 rounded-full bg-gradient-gold px-3 py-1 text-xs font-semibold text-accent-foreground">{selected.tag}</span>}
+            <div className="lg:sticky lg:top-28 lg:self-start">
+              <div className={`relative overflow-hidden rounded-2xl shadow-warm ${type.kind === "atta" ? "bg-white px-8 pb-6 pt-12" : "bg-secondary"}`}>
+                <img
+                  key={`${selected.id}-${viewBack ? "back" : "front"}`}
+                  src={displayedImg}
+                  alt={`Haryanvi ${type.label} ${selected.weight} ${type.kind === "oil" || type.kind === "atta" ? "pack" : "jar"}`}
+                  width={1024}
+                  height={1024}
+                  className={`aspect-square w-full ${type.kind === "atta" ? "object-contain" : "object-cover"}`}
+                />
+                <span className="absolute left-4 top-4 rounded-full bg-primary px-3 py-1 text-sm font-bold text-primary-foreground">{selected.weight}</span>
+                {selected.tag && <span className="absolute right-4 top-4 rounded-full bg-gradient-gold px-3 py-1 text-xs font-semibold text-accent-foreground">{selected.tag}</span>}
+              </div>
+              {backImg && (
+                <div className="mt-3 grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    aria-pressed={!viewBack}
+                    onClick={() => setViewBack(false)}
+                    className={`flex items-center gap-3 rounded-xl border-2 p-2 text-left text-xs font-semibold transition ${!viewBack ? "border-gold bg-card text-primary shadow-warm" : "border-border bg-card/60 text-muted-foreground hover:border-gold/60"}`}
+                  >
+                    <img src={frontImg} alt="Front of pack" className="h-12 w-12 rounded-lg bg-white object-contain p-0.5" />
+                    <span>Front View</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={viewBack}
+                    onClick={() => setViewBack(true)}
+                    className={`flex items-center gap-3 rounded-xl border-2 p-2 text-left text-xs font-semibold transition ${viewBack ? "border-gold bg-card text-primary shadow-warm" : "border-border bg-card/60 text-muted-foreground hover:border-gold/60"}`}
+                  >
+                    <img src={backImg} alt={`${selected.weight} pack details`} className="h-12 w-12 rounded-lg bg-white object-contain p-0.5" />
+                    <span>Pack & Nutrition ({selected.weight})</span>
+                  </button>
+                </div>
+              )}
             </div>
 
             <div>
@@ -207,8 +253,8 @@ function ProductPage() {
               </div>
 
               <ul className="mt-6 grid gap-3 sm:grid-cols-2">
-                {/* The lab report and purity page are about our ghee, so not shown for oil. */}
-                {type.kind !== "oil" && (
+                {/* The lab report and purity page are about our ghee, so not shown for oil or atta. */}
+                {type.kind !== "oil" && type.kind !== "atta" && (
                   <li>
                     <a href="/lab-tested" className="flex items-center gap-3 rounded-xl bg-secondary px-4 py-3 text-sm font-semibold text-primary hover:bg-card">
                       <ShieldCheckIcon className="h-5 w-5 text-earth" /> Lab Tested 100% Pure

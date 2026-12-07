@@ -39,8 +39,8 @@ export const DELIVERY = {
 
 // mrp = original price (shown with a strikethrough). The selling price is calculated
 // automatically from mrp and FIRST_ORDER_DISCOUNT, so to change a price, change mrp only.
-// Product type. (Named GheeType for history; it also covers cooking oil.)
-export type GheeType = "cow" | "buffalo" | "oil";
+// Product type. (Named GheeType for history; it also covers cooking oil and atta.)
+export type GheeType = "cow" | "buffalo" | "oil" | "atta";
 // inStock: set to false when a pack is sold out (shown on the website and sent to Google).
 export type Product = { id: string; type: GheeType; name: string; weight: string; mrp: number; tag?: string; inStock?: boolean };
 
@@ -53,8 +53,8 @@ export type GheeTypeInfo = {
   // Shown on the product page and sent to Google. Keep each one unique.
   description: string;
   highlights: string[];
-  // "ghee" (default) or "oil". Decides the wording of FAQs and page text.
-  kind?: "ghee" | "oil";
+  // "ghee" (default), "oil", or "atta". Decides the wording of FAQs and page text.
+  kind?: "ghee" | "oil" | "atta";
 };
 
 export const GHEE_TYPES: GheeTypeInfo[] = [
@@ -85,6 +85,21 @@ export const GHEE_TYPES: GheeTypeInfo[] = [
     description:
       "Haryanvi Cooking Oil is an everyday oil for Indian kitchens, good for sabzi, dal tadka, pakode and puri. Sold in handy 1 and 2 liter packs for daily home cooking, and a 5 liter family pack for big families.",
     highlights: ["Everyday oil for frying, tadka and sabzi", "Sealed packs in 1, 2 and 5 liter", "5 liter family pack for big families", "Free delivery, easy WhatsApp ordering"],
+  },
+  {
+    id: "atta",
+    kind: "atta",
+    label: "Atta",
+    hindi: "ताज़ा चक्की आटा",
+    slug: "atta",
+    description:
+      "Haryanvi Swad Home Made Fresh Atta is made from carefully selected premium quality whole wheat, stone-ground (Chakki) to retain its natural taste, nutrition, dietary fiber and freshness, with no preservatives.",
+    highlights: [
+      "100% whole wheat, stone-ground (Chakki) atta",
+      "Rich in natural dietary fiber (10.2 g per 100 g) and protein (12.1 g per 100 g)",
+      "Natural taste with no preservatives",
+      "Available in 5 KG and 10 KG packs",
+    ],
   },
 ];
 
@@ -132,6 +147,10 @@ export const PRODUCTS: Product[] = [
   { id: "oil-1l", type: "oil", name: "Haryanvi Cooking Oil", weight: "1 Liter", mrp: 238 },
   { id: "oil-2l", type: "oil", name: "Haryanvi Cooking Oil", weight: "2 Liter", mrp: 475 },
   { id: "oil-5l", type: "oil", name: "Haryanvi Cooking Oil", weight: "5 Liter", mrp: 1188, tag: "Family Pack" },
+
+  // Fresh atta: 5 KG first-order price ₹200 (MRP ₹250), 10 KG ₹400 (MRP ₹500)
+  { id: "atta-5kg", type: "atta", name: "Haryanvi Atta", weight: "5 KG", mrp: 250, tag: "Bestseller" },
+  { id: "atta-10kg", type: "atta", name: "Haryanvi Atta", weight: "10 KG", mrp: 500, tag: "Family Pack" },
 ];
 
 // Price after the first-order discount, rounded to whole rupees.

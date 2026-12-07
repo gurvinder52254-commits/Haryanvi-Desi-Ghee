@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import poster from "@/assets/hero-poster.jpg";
 import village from "@/assets/village.jpg";
 import { FIRST_ORDER_DISCOUNT, GHEE_TYPES, PRODUCTS, SITE, discountedPrice, gheeType, productPath, rupees, whatsappLink, type GheeType, type Product } from "@/config/site";
-import { BuffaloIcon, CowIcon, OilIcon } from "@/components/ghee-icons";
+import { AttaIcon, BuffaloIcon, CowIcon, OilIcon } from "@/components/ghee-icons";
 import { Footer, Header, WaIcon } from "@/components/site-layout";
 import { AddToCartButton } from "@/components/cart";
 import { TrustStrip } from "@/components/trust-strip";
@@ -42,7 +42,7 @@ export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
       { title: "Haryanvi Desi Ghee – Asli Haryane Ka Desi Swad" },
-      { name: "description", content: "Traditional Haryanvi cow and buffalo desi ghee in 250 GM to 5 KG packs, plus cooking oil in 1, 2 and 5 liter packs. Order easily on WhatsApp." },
+      { name: "description", content: "Traditional Haryanvi cow and buffalo desi ghee in 250 GM to 5 KG packs, cooking oil in 1, 2 and 5 liter packs, and fresh chakki atta in 5 KG and 10 KG packs. Order easily on WhatsApp." },
       { property: "og:title", content: "Haryanvi Desi Ghee – Asli Haryane Ka Desi Swad" },
       { property: "og:description", content: "Traditional taste from Haryana. Order your desi ghee directly on WhatsApp." },
       { property: "og:type", content: "website" },
@@ -134,9 +134,16 @@ function ProductCard({ p, i }: { p: Product; i: number }) {
   const hasOffer = FIRST_ORDER_DISCOUNT > 0 && price < p.mrp;
   return (
     <div className="reveal group flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-warm transition duration-500 hover:-translate-y-2" style={{ transitionDelay: `${i * 80}ms` }}>
-      <div className="relative aspect-square overflow-hidden bg-secondary">
-        <a href={productPath(p)} aria-label={`View ${p.name} ${p.weight} details`}>
-          <img src={productImage(p.type, p.id)} alt={`${p.name} ${p.weight}`} loading="lazy" width={1024} height={1024} className="h-full w-full object-cover transition duration-700 group-hover:scale-110" />
+      <div className={`relative aspect-square overflow-hidden ${p.type === "atta" ? "bg-white px-6 pb-4 pt-12" : "bg-secondary"}`}>
+        <a href={productPath(p)} aria-label={`View ${p.name} ${p.weight} details`} className="block h-full w-full">
+          <img
+            src={productImage(p.type, p.id)}
+            alt={`${p.name} ${p.weight}`}
+            loading="lazy"
+            width={1024}
+            height={1024}
+            className={`h-full w-full transition duration-700 ${p.type === "atta" ? "object-contain group-hover:scale-105" : "object-cover group-hover:scale-110"}`}
+          />
         </a>
         <span className="absolute left-4 top-4 rounded-full bg-primary px-3 py-1 text-sm font-bold text-primary-foreground">{p.weight}</span>
         {p.tag && <span className="absolute right-4 top-4 rounded-full bg-gradient-gold px-3 py-1 text-xs font-semibold text-accent-foreground">{p.tag}</span>}
@@ -185,13 +192,13 @@ function ProductCard({ p, i }: { p: Product; i: number }) {
   );
 }
 
-const TYPE_ICON: Record<GheeType, typeof CowIcon> = { cow: CowIcon, buffalo: BuffaloIcon, oil: OilIcon };
+const TYPE_ICON: Record<GheeType, typeof CowIcon> = { cow: CowIcon, buffalo: BuffaloIcon, oil: OilIcon, atta: AttaIcon };
 
 function GheeTypeFilter({ value, onChange }: { value: GheeType; onChange: (t: GheeType) => void }) {
   return (
-    // Phones: two buttons per row (cow + buffalo ghee), and a last odd button (cooking oil)
-    // takes the full width below. Wider screens: all buttons in one row.
-    <div className="reveal mx-auto mb-10 grid max-w-md grid-cols-2 gap-3 sm:flex sm:max-w-2xl sm:justify-center sm:gap-4" role="group" aria-label="Choose product">
+    // Phones: two buttons per row, with an odd last button spanning full width.
+    // Wider screens: all buttons in one row.
+    <div className="reveal mx-auto mb-10 grid max-w-md grid-cols-2 gap-3 sm:flex sm:max-w-3xl sm:justify-center sm:gap-4" role="group" aria-label="Choose product">
       {GHEE_TYPES.map((t, i) => {
         const Icon = TYPE_ICON[t.id];
         const active = value === t.id;
@@ -251,9 +258,18 @@ function Products() {
             setType(t);
           }}
         />
-        <SectionTitle eyebrow="Our Packs" title={gheeType(type).kind === "oil" ? "Explore Our Cooking Oil" : "Explore Our Pure Desi Ghee"} />
+        <SectionTitle
+          eyebrow="Our Packs"
+          title={
+            gheeType(type).kind === "oil"
+              ? "Explore Our Cooking Oil"
+              : gheeType(type).kind === "atta"
+                ? "Explore Our Fresh Atta"
+                : "Explore Our Pure Desi Ghee"
+          }
+        />
         <p className="sr-only" aria-live="polite">Showing {label} products</p>
-        <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
+        <div className={`grid gap-8 sm:grid-cols-2 ${shown.length === 2 ? "mx-auto max-w-2xl" : "lg:grid-cols-4"}`}>
           {shown.map((p, i) => <ProductCard key={p.id} p={p} i={i} />)}
         </div>
       </div>

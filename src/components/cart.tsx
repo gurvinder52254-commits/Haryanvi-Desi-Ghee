@@ -186,7 +186,13 @@ export function CartDrawer() {
                       return (
                         <li key={i.id} className="flex gap-3 rounded-2xl border border-border bg-card p-3">
                           <a href={productPath(i.product)} onClick={closeCart} className="shrink-0">
-                            <img src={productImage(i.product.type, i.product.id)} alt="" width={80} height={80} className="h-20 w-20 rounded-xl bg-secondary object-cover" />
+                            <img
+                              src={productImage(i.product.type, i.product.id)}
+                              alt=""
+                              width={80}
+                              height={80}
+                              className={`h-20 w-20 rounded-xl ${i.product.type === "atta" ? "bg-white object-contain p-1" : "bg-secondary object-cover"}`}
+                            />
                           </a>
                           <div className="min-w-0 flex-1">
                             <div className="flex items-start justify-between gap-2">

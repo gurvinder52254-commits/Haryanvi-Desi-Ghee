@@ -19,7 +19,7 @@ export const Route = createFileRoute("/llms.txt")({
         const lines: string[] = [
           `# ${SITE.brand}`,
           "",
-          `> ${SITE.brand} sells traditional village-style cow and buffalo desi ghee from Haryana, made by setting milk into curd, churning it into makkhan and slow-cooking it on a low flame, and also sells everyday cooking oil. Based in ${SITE.address}, India. Orders are taken on WhatsApp.`,
+          `> ${SITE.brand} sells traditional village-style cow and buffalo desi ghee from Haryana, made by setting milk into curd, churning it into makkhan and slow-cooking it on a low flame, along with everyday cooking oil and stone-ground whole wheat fresh atta. Based in ${SITE.address}, India. Orders are taken on WhatsApp.`,
           "",
           "## Key facts",
           "",

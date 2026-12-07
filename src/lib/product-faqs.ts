@@ -7,6 +7,7 @@ import type { Faq } from "@/lib/seo";
 export function productFaqs(type: GheeTypeInfo): Faq[] {
   const products = productsOf(type);
   const isOil = type.kind === "oil";
+  const isAtta = type.kind === "atta";
   const first = products.find((p) => /^1\s?(kg|liter)$/i.test(p.weight)) ?? products[0];
   const zone = DELIVERY.zones[0];
   const name = `Haryanvi ${type.label}`;
@@ -41,12 +42,20 @@ export function productFaqs(type: GheeTypeInfo): Faq[] {
     return faqs;
   }
 
+  if (isAtta) {
+    faqs.push({
+      q: `What is in ${name} and which pack sizes are available?`,
+      a: `It is 100% whole wheat, stone-ground (chakki) atta with no preservatives, rich in dietary fiber (10.2 g per 100 g) and protein (12.1 g per 100 g). Available in ${products.map((p) => p.weight).join(" and ")} packs.`,
+    });
+    return faqs;
+  }
+
   faqs.push({
     q: `Is ${name} pure?`,
     a: `Yes. It is made only from curd-churned ${type.id} milk makkhan, slow-cooked on a low flame. No vanaspati, palm oil, colour, essence or preservatives are added. See our Lab Tested page for the purity checks.`,
   });
-  // Compare with the other ghee (not the cooking oil).
-  const other = GHEE_TYPES.find((t) => t.id !== type.id && t.kind !== "oil");
+  // Compare with the other ghee (not cooking oil or atta).
+  const other = GHEE_TYPES.find((t) => t.id !== type.id && (!t.kind || t.kind === "ghee"));
   if (other) {
     faqs.push({
       q: `What is the difference between ${type.label.toLowerCase()} and ${other.label.toLowerCase()}?`,

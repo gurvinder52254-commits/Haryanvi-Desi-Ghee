@@ -20,7 +20,7 @@ const cow1 = byId("1kg");
 const buf1 = byId("buffalo-1kg");
 const oil1 = byId("oil-1l");
 const oil5 = byId("oil-5l");
-const bigGhee = PRODUCTS.filter((p) => p.type !== "oil").at(-1);
+const bigGhee = PRODUCTS.filter((p) => p.type === "cow" || p.type === "buffalo").at(-1);
 const bigOil = PRODUCTS.filter((p) => p.type === "oil").at(-1);
 
 export const FAQ_GROUPS: FaqGroup[] = [

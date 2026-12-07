@@ -37,6 +37,12 @@ function shippingDetails() {
   };
 }
 
+const ATTA_CATEGORY = "Food, Beverages & Tobacco > Food Items > Cooking & Baking Ingredients > Flour";
+
+function categoryFor(type: GheeTypeInfo) {
+  return type.kind === "atta" ? ATTA_CATEGORY : PRODUCT_CATEGORY;
+}
+
 function variant(type: GheeTypeInfo, p: Product, image: string) {
   return {
     "@type": "Product",
@@ -47,7 +53,7 @@ function variant(type: GheeTypeInfo, p: Product, image: string) {
     image: [image],
     description: `${p.name}, ${p.weight} pack. ${type.description}`,
     brand: { "@type": "Brand", name: SITE.brand },
-    category: PRODUCT_CATEGORY,
+    category: categoryFor(type),
     offers: {
       "@type": "Offer",
       url: `${SITE.url}${productPath(p)}`,
@@ -76,11 +82,13 @@ export function productSchema(type: GheeTypeInfo, reviews: Review[], summary: Ra
     url,
     image: [image],
     brand: { "@type": "Brand", name: SITE.brand },
-    category: PRODUCT_CATEGORY,
     productGroupID: `HDG-${type.id.toUpperCase()}`,
     variesBy: ["https://schema.org/size"],
     hasVariant: products.map((p) => variant(type, p, absoluteUrl(productImage(type.id, p.id)))),
   };
+
+  // Correct category for ProductGroup
+  group["category"] = categoryFor(type);
 
   // Only real reviews customers wrote about this ghee type, all shown on the page.
   if (summary.count > 0) {

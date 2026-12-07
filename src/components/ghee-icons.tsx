@@ -62,3 +62,19 @@ export function OilIcon({ className = "h-10 w-10" }: { className?: string }) {
     </svg>
   );
 }
+
+export function AttaIcon({ className = "h-10 w-10" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      {/* pouch */}
+      <path d="M18 14h28l-2 6H20l-2-6Z" />
+      <path d="M20 20l-4 28a4 4 0 0 0 4 4h24a4 4 0 0 0 4-4l-4-28" />
+      {/* wheat stalk */}
+      <path d="M32 28v18" />
+      <path d="M32 33c-3-1-5-3-5-5 2 0 4 1 5 3" />
+      <path d="M32 33c3-1 5-3 5-5-2 0-4 1-5 3" />
+      <path d="M32 40c-3-1-5-3-5-5 2 0 4 1 5 3" />
+      <path d="M32 40c3-1 5-3 5-5-2 0-4 1-5 3" />
+    </svg>
+  );
+}
