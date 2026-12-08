@@ -1,9 +1,12 @@
 // Central place to edit business details and product prices.
 export const SITE = {
   brand: "Haryanvi Desi Ghee",
-  // Public website address, no slash at the end. Used for Google's site name
-  // (structured data). Change it when you move to your own domain.
-  url: "https://haryanvi-desi-ghee.onrender.com",
+  // Public website address, no slash at the end. Used for canonical links,
+  // the sitemap, robots.txt and structured data.
+  url: "https://haryanviswad.com",
+  // Old addresses that permanently (301) redirect to `url` (see src/server.ts),
+  // so Google moves the old onrender.com pages to the own domain.
+  redirectHosts: ["haryanvi-desi-ghee.onrender.com"],
   // WhatsApp number in international format, digits only (e.g. "919876543210"). Leave empty until provided.
   whatsappNumber: "918569852254",
   phone: "+91 85698 52254",

@@ -2,6 +2,7 @@ import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+import { SITE } from "./config/site";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -44,8 +45,26 @@ function isH3SwallowedErrorBody(body: string): boolean {
   }
 }
 
+// Old hosts (e.g. the onrender.com address) get a permanent redirect to the
+// main domain, keeping the path and query, so search engines index only SITE.url.
+function redirectToMainDomain(request: Request): Response | null {
+  const host = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "")
+    .split(",")[0]!
+    .trim()
+    .toLowerCase()
+    .replace(/:\d+$/, "");
+  if (!SITE.redirectHosts.includes(host)) return null;
+  const url = new URL(request.url);
+  return new Response(null, {
+    status: 301,
+    headers: { location: `${SITE.url}${url.pathname}${url.search}` },
+  });
+}
+
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
+    const redirect = redirectToMainDomain(request);
+    if (redirect) return redirect;
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
