@@ -118,23 +118,22 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 });
 
 // Google Tag Manager container ID.
-const GTM_ID = "GTM-5RLZ5T3X";
+const GTM_ID = "GTM-5QLCJGNS";
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <head>
-        <HeadContent />
         {/* Google Tag Manager */}
+        <script async src={`https://www.googletagmanager.com/gtm.js?id=${GTM_ID}`} />
         <script
           dangerouslySetInnerHTML={{
             __html: `window.dataLayer = window.dataLayer || [];
 function gtag(){dataLayer.push(arguments);}
-gtag('js', new Date());
-dataLayer.push({'gtm.start': new Date().getTime(), event: 'gtm.js'});`,
+gtag('js', new Date());`,
           }}
         />
-        <script async src={`https://www.googletagmanager.com/gtm.js?id=${GTM_ID}`} />
+        <HeadContent />
         <script
           async
           src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6911551678598459"
