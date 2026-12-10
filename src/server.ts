@@ -45,6 +45,10 @@ function isH3SwallowedErrorBody(body: string): boolean {
   }
 }
 
+function escapeHtmlAttr(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
 // Old hosts (e.g. the onrender.com address) get a permanent redirect to the
 // main domain, keeping the path and query, so search engines index only SITE.url.
 function redirectToMainDomain(request: Request): Response | null {
@@ -55,10 +59,19 @@ function redirectToMainDomain(request: Request): Response | null {
     .replace(/:\d+$/, "");
   if (!SITE.redirectHosts.includes(host)) return null;
   const url = new URL(request.url);
-  return new Response(null, {
-    status: 301,
-    headers: { location: `${SITE.url}${url.pathname}${url.search}` },
-  });
+  const target = `${SITE.url}${url.pathname}${url.search}`;
+  const safeTarget = escapeHtmlAttr(target);
+  return new Response(
+    `<!doctype html><meta charset="utf-8"><title>301 Moved Permanently</title><p>Moved permanently to <a href="${safeTarget}">${safeTarget}</a>.</p>`,
+    {
+      status: 301,
+      headers: {
+        location: target,
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "public, max-age=3600",
+      },
+    },
+  );
 }
 
 export default {
