@@ -8,7 +8,9 @@ import {
   buildAffiliateProductLink,
   clearAffiliateToken,
   getValidAffiliateToken,
+  rateForSaleNumber,
   saveAffiliateToken,
+  tierForSales,
 } from "@/lib/affiliate";
 import {
   OTP_TTL_MS,
@@ -128,7 +130,7 @@ describe("Affiliate marketing system", () => {
     ).rejects.toThrow(/expired/i);
   });
 
-  it("generates unique store and product links, tracks clicks, and calculates 20% commissions", async () => {
+  it("generates unique store and product links, tracks clicks, and calculates tiered commissions", async () => {
     await setupTmp();
 
     const a1 = await registerWithOtp({ name: "Creator One", email: "c1@example.com", password: "password123" });
@@ -180,8 +182,8 @@ describe("Affiliate marketing system", () => {
     await updateOrderStatus(ord4.order.id, "refunded");
 
     const dash1 = await getDashboardData(a1.token);
-    const expectedComm1 = Math.round(expectedTotal1 * 0.2);
-    const expectedComm2 = Math.round(discountedPrice(cow1kg) * 0.2);
+    const expectedComm1 = Math.round(expectedTotal1 * 0.1);
+    const expectedComm2 = Math.round(discountedPrice(cow1kg) * 0.1);
 
     expect(dash1.stats.totalClicks).toBe(2);
     expect(dash1.stats.totalOrders).toBe(4);
@@ -242,5 +244,70 @@ describe("Affiliate marketing system", () => {
     expect(dash.products.some((p) => p.type === "oil" || p.type === "atta")).toBe(false);
     expect(dash.products.some((p) => p.type === "cow")).toBe(true);
     expect(dash.products.some((p) => p.type === "buffalo")).toBe(true);
+  });
+
+  it("applies Bronze (10%), Silver (15%), and Gold (20%) commission tiers by sales count", async () => {
+    expect(rateForSaleNumber(1)).toBe(0.1);
+    expect(rateForSaleNumber(10)).toBe(0.1);
+    expect(rateForSaleNumber(11)).toBe(0.15);
+    expect(rateForSaleNumber(20)).toBe(0.15);
+    expect(rateForSaleNumber(21)).toBe(0.2);
+
+    expect(tierForSales(0).current.id).toBe("bronze");
+    expect(tierForSales(10).current.id).toBe("bronze");
+    expect(tierForSales(10).nextSaleRate).toBe(0.15);
+    expect(tierForSales(11).current.id).toBe("silver");
+    expect(tierForSales(20).current.id).toBe("silver");
+    expect(tierForSales(20).nextSaleRate).toBe(0.2);
+    expect(tierForSales(21).current.id).toBe("gold");
+    expect(tierForSales(21).next).toBeNull();
+
+    await setupTmp();
+    const acc = await registerWithOtp({ name: "Tier Tester", email: "tier@example.com", password: "password123" });
+    const cow1kg = PRODUCTS.find((p) => p.id === "1kg")!;
+    const unitTotal = discountedPrice(cow1kg);
+
+    // 10 completed Bronze sales -> 10%
+    for (let i = 1; i <= 10; i += 1) {
+      const created = await createReferredOrder({
+        ref: acc.affiliate.code,
+        items: [{ productId: "1kg", qty: 1 }],
+        customerName: `Buyer ${i}`,
+        source: "cart",
+      });
+      expect(created.commission.rate).toBe(0.1);
+      await updateOrderStatus(created.order.id, "completed");
+    }
+
+    // 11th..20th sales -> Silver 15%
+    const sale11 = await createReferredOrder({
+      ref: acc.affiliate.code,
+      items: [{ productId: "1kg", qty: 1 }],
+      customerName: "Buyer 11",
+      source: "cart",
+    });
+    expect(sale11.commission.rate).toBe(0.15);
+    expect(sale11.commission.amount).toBe(Math.round(unitTotal * 0.15));
+    await updateOrderStatus(sale11.order.id, "completed");
+
+    for (let i = 12; i <= 20; i += 1) {
+      const created = await createReferredOrder({
+        ref: acc.affiliate.code,
+        items: [{ productId: "1kg", qty: 1 }],
+        customerName: `Buyer ${i}`,
+        source: "cart",
+      });
+      await updateOrderStatus(created.order.id, "completed");
+    }
+
+    // 21st sale -> Gold 20%
+    const sale21 = await createReferredOrder({
+      ref: acc.affiliate.code,
+      items: [{ productId: "1kg", qty: 1 }],
+      customerName: "Buyer 21",
+      source: "cart",
+    });
+    expect(sale21.commission.rate).toBe(0.2);
+    expect(sale21.commission.amount).toBe(Math.round(unitTotal * 0.2));
   });
 });

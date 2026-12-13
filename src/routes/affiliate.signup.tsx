@@ -7,6 +7,7 @@ import {
   getValidAffiliateToken,
   requestAffiliateSignupOtp,
   saveAffiliateToken,
+  AFFILIATE_TIERS,
 } from "@/lib/affiliate";
 
 export const Route = createFileRoute("/affiliate/signup")({
@@ -115,16 +116,38 @@ function AffiliateSignupPage() {
     <div className="flex min-h-screen flex-col bg-secondary">
       <Header />
       <main className="flex flex-1 items-center justify-center px-5 pt-28 pb-16 sm:pt-32">
-        <div className="w-full max-w-md rounded-2xl border border-border bg-card p-7 shadow-warm sm:p-9">
-          <p className="text-xs font-semibold uppercase tracking-[0.25em] text-earth">Earn 20% Commission</p>
+        <div className="w-full max-w-lg rounded-2xl border border-border bg-card p-7 shadow-warm sm:p-9">
+          <p className="text-xs font-semibold uppercase tracking-[0.25em] text-earth">Earn up to 20% Commission</p>
           <h1 className="mt-2 font-display text-3xl font-bold text-primary sm:text-4xl">
-            {step === "details" ? "Join Affiliate Program" : "Verify Email OTP"}
+            {step === "details" ? "Haryanvi Swad Affiliate Program" : "Verify Email OTP"}
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">
             {step === "details"
-              ? "Register karke apna unique Haryanvi Swad affiliate link paayein aur har sale par 20% commission earn karein."
+              ? "Ab ghar baithe hamare products promote karke earning karein — har successful order par 10% se 20% tak commission paayein."
               : `Email verification ke liye ${email.trim()} par bheja gaya 6-digit OTP enter karein.`}
           </p>
+
+          {step === "details" && (
+            <div className="mt-5 rounded-xl border border-gold/40 bg-secondary/70 p-4">
+              <div className="grid gap-2 sm:grid-cols-3">
+                {AFFILIATE_TIERS.map((t) => (
+                  <div key={t.id} className="rounded-lg border border-border bg-card px-3 py-2 text-center">
+                    <p className="text-xs font-bold text-primary">
+                      {t.badge} {t.name}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">{t.salesLabel}</p>
+                    <p className="mt-0.5 text-xs font-bold text-earth">{t.percent}% Commission</p>
+                  </div>
+                ))}
+              </div>
+              <ul className="mt-3 grid gap-1 text-xs text-foreground/85 sm:grid-cols-2">
+                <li>✅ Personal Affiliate Link</li>
+                <li>✅ Har successful order par commission</li>
+                <li>✅ No Joining Fees</li>
+                <li>✅ Performance-based earning</li>
+              </ul>
+            </div>
+          )}
 
           {step === "details" ? (
             <form onSubmit={onDetailsSubmit} className="mt-6 space-y-4">

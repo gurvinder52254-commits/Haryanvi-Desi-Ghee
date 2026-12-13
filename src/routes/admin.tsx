@@ -11,6 +11,7 @@ import {
   adminListAffiliateData,
   adminMarkAffiliateCommissionPaid,
   adminUpdateAffiliateOrderStatus,
+  tierForSales,
   type AffiliateCommission,
   type AffiliateOrder,
   type AffiliateProfile,
@@ -1304,7 +1305,7 @@ function AffiliatesManager({ onSessionExpired }: { onSessionExpired: () => void 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-2xl font-bold text-primary">Registered Affiliates ({affiliates.length})</h2>
-            <p className="text-sm text-muted-foreground">20% commission is earned when referred orders are marked completed.</p>
+            <p className="text-sm text-muted-foreground">Tiered commission (Bronze 1–10 sales: 10%, Silver 11–20: 15%, Gold 21+: 20%) is earned on completed orders.</p>
           </div>
           <button type="button" onClick={() => void load()} className={btnGhost}>Refresh</button>
         </div>
@@ -1326,21 +1327,27 @@ function AffiliatesManager({ onSessionExpired }: { onSessionExpired: () => void 
                 </tr>
               </thead>
               <tbody>
-                {affiliates.map(({ affiliate, user, stats }) => (
-                  <tr key={affiliate.id} className="border-b border-border/60 last:border-0">
-                    <td className="py-3 pr-3">
-                      <p className="font-semibold text-primary">{user?.name ?? "Unknown"}</p>
-                      <p className="text-xs text-muted-foreground">{user?.email}</p>
-                    </td>
-                    <td className="py-3 pr-3 font-mono text-xs font-bold text-earth">{affiliate.code}</td>
-                    <td className="py-3 pr-3">{stats.totalClicks}</td>
-                    <td className="py-3 pr-3">{stats.totalOrders}</td>
-                    <td className="py-3 pr-3">{stats.successfulSales}</td>
-                    <td className="py-3 pr-3 font-semibold text-primary">{rupees(stats.totalCommissionEarned)}</td>
-                    <td className="py-3 pr-3 font-semibold text-earth">{rupees(stats.pendingCommission)}</td>
-                    <td className="py-3 font-semibold text-whatsapp">{rupees(stats.paidCommission)}</td>
-                  </tr>
-                ))}
+                {affiliates.map(({ affiliate, user, stats }) => {
+                  const tier = tierForSales(stats.successfulSales);
+                  return (
+                    <tr key={affiliate.id} className="border-b border-border/60 last:border-0">
+                      <td className="py-3 pr-3">
+                        <p className="font-semibold text-primary">{user?.name ?? "Unknown"}</p>
+                        <p className="text-xs text-muted-foreground">{user?.email}</p>
+                      </td>
+                      <td className="py-3 pr-3 font-mono text-xs font-bold text-earth">{affiliate.code}</td>
+                      <td className="py-3 pr-3">{stats.totalClicks}</td>
+                      <td className="py-3 pr-3">{stats.totalOrders}</td>
+                      <td className="py-3 pr-3">
+                        {stats.successfulSales}{" "}
+                        <span className="text-xs text-muted-foreground">({tier.current.badge} {tier.current.percent}%)</span>
+                      </td>
+                      <td className="py-3 pr-3 font-semibold text-primary">{rupees(stats.totalCommissionEarned)}</td>
+                      <td className="py-3 pr-3 font-semibold text-earth">{rupees(stats.pendingCommission)}</td>
+                      <td className="py-3 font-semibold text-whatsapp">{rupees(stats.paidCommission)}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -1376,7 +1383,9 @@ function AffiliatesManager({ onSessionExpired }: { onSessionExpired: () => void 
                       <td className="py-3 pr-3">{o.customerName}</td>
                       <td className="py-3 pr-3">{o.items.map((it) => `${it.productName} ${it.weight} ×${it.qty}`).join(", ")}</td>
                       <td className="py-3 pr-3 font-semibold">{rupees(o.orderTotal)}</td>
-                      <td className="py-3 pr-3 font-semibold text-earth">{comm ? rupees(comm.amount) : "—"}</td>
+                      <td className="py-3 pr-3 font-semibold text-earth">
+                        {comm ? `${rupees(comm.amount)} (${Math.round(comm.rate * 100)}%)` : "—"}
+                      </td>
                       <td className="py-3 pr-3">
                         <select
                           aria-label={`Status for ${o.id}`}

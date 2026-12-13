@@ -1,14 +1,14 @@
 // Server-only affiliate storage, password hashing, OTP verification, 30-day HMAC tokens,
-// click/order tracking, and 20% commission calculation.
+// click/order tracking, and tiered (10% / 15% / 20%) commission calculation.
 // Import only via dynamic `await import(...)` inside server handlers.
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { getRequestIP } from "@tanstack/react-start/server";
 import { PRODUCTS, applyPriceOverride, discountedPrice, isCategoryVisible, resolveProducts, type Product } from "@/config/site";
+import { rateForSaleNumber } from "./affiliate";
 import { readCategoryVisibility, readPriceOverrides } from "./product-prices.server";
 
-export const AFFILIATE_COMMISSION_RATE = 0.2; // 20% commission
 export const TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 export const OTP_TTL_MS = 15 * 60 * 1000; // 15 minutes
 const OTP_RESEND_COOLDOWN_MS = 30 * 1000;
@@ -515,12 +515,13 @@ export async function recordClick(input: { ref: string; productId?: string | und
 function commissionForStatus(
   orderTotal: number,
   status: OrderStatus,
+  rate: number,
   current?: CommissionStatus,
 ): { amount: number; status: CommissionStatus } {
   if (status === "cancelled" || status === "refunded") {
     return { amount: 0, status: "void" };
   }
-  const amount = Math.round(orderTotal * AFFILIATE_COMMISSION_RATE);
+  const amount = Math.round(orderTotal * rate);
   if (status === "pending") {
     return { amount, status: "pending" };
   }
@@ -539,11 +540,15 @@ export async function createReferredOrder(input: {
   if (!/^AFF\d+$/.test(code)) throw new Error("Invalid referral code.");
 
   return queued(async () => {
-    const affiliates = await readJsonArray<AffiliateProfile>("affiliates.json");
+    const [affiliates, orders, commissions, overrides] = await Promise.all([
+      readJsonArray<AffiliateProfile>("affiliates.json"),
+      readJsonArray<AffiliateOrder>("orders.json"),
+      readJsonArray<AffiliateCommission>("commissions.json"),
+      readPriceOverrides(),
+    ]);
     const affiliate = affiliates.find((a) => a.code === code);
     if (!affiliate) throw new Error("Affiliate code not found.");
 
-    const overrides = await readPriceOverrides();
     const orderItems: AffiliateOrderItem[] = [];
     for (const line of input.items) {
       const base = PRODUCTS.find((p) => p.id === line.productId);
@@ -564,6 +569,8 @@ export async function createReferredOrder(input: {
 
     const orderTotal = orderItems.reduce((sum, item) => sum + item.lineTotal, 0);
     const status: OrderStatus = input.initialStatus ?? "pending";
+    const completedSalesCount = orders.filter((o) => o.affiliateId === affiliate.id && o.status === "completed").length;
+    const rate = rateForSaleNumber(completedSalesCount + 1);
     const now = new Date().toISOString();
     const orderId = `ORD-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
 
@@ -574,7 +581,7 @@ export async function createReferredOrder(input: {
       userId: affiliate.userId,
       items: orderItems,
       orderTotal,
-      commissionRate: AFFILIATE_COMMISSION_RATE,
+      commissionRate: rate,
       status,
       customerName: input.customerName.trim().slice(0, 80) || "Customer",
       customerAddress: (input.customerAddress ?? "").trim().slice(0, 300),
@@ -583,7 +590,7 @@ export async function createReferredOrder(input: {
       updatedAt: now,
     };
 
-    const comp = commissionForStatus(orderTotal, status);
+    const comp = commissionForStatus(orderTotal, status, rate);
     const commission: AffiliateCommission = {
       id: `COM-${crypto.randomBytes(4).toString("hex").toUpperCase()}`,
       orderId,
@@ -591,17 +598,13 @@ export async function createReferredOrder(input: {
       affiliateCode: affiliate.code,
       userId: affiliate.userId,
       orderTotal,
-      rate: AFFILIATE_COMMISSION_RATE,
+      rate,
       amount: comp.amount,
       status: comp.status,
       createdAt: now,
       updatedAt: now,
     };
 
-    const [orders, commissions] = await Promise.all([
-      readJsonArray<AffiliateOrder>("orders.json"),
-      readJsonArray<AffiliateCommission>("commissions.json"),
-    ]);
     orders.push(order);
     commissions.push(commission);
     await writeJsonFile("orders.json", orders);
@@ -705,16 +708,26 @@ export async function updateOrderStatus(orderId: string, status: OrderStatus) {
     ]);
     const oIdx = orders.findIndex((o) => o.id === orderId);
     if (oIdx === -1) throw new Error("Order not found.");
+    const existing = orders[oIdx]!;
     const now = new Date().toISOString();
-    const order = { ...orders[oIdx]!, status, updatedAt: now };
+    const otherCompleted = orders.filter(
+      (o) => o.id !== orderId && o.affiliateId === existing.affiliateId && o.status === "completed",
+    ).length;
+    const rate =
+      (status === "completed" && existing.status !== "completed") ||
+      (status === "pending" && existing.status !== "pending")
+        ? rateForSaleNumber(otherCompleted + 1)
+        : existing.commissionRate;
+    const order = { ...existing, commissionRate: rate, status, updatedAt: now };
     orders[oIdx] = order;
 
     const cIdx = commissions.findIndex((c) => c.orderId === orderId);
     if (cIdx !== -1) {
       const { paidAt, ...rest } = commissions[cIdx]!;
-      const next = commissionForStatus(order.orderTotal, status, rest.status);
+      const next = commissionForStatus(order.orderTotal, status, rate, rest.status);
       commissions[cIdx] = {
         ...rest,
+        rate,
         amount: next.amount,
         status: next.status,
         updatedAt: now,

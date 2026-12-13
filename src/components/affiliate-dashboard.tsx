@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { discountedPrice, rupees, type Product } from "@/config/site";
 import {
+  AFFILIATE_TIERS,
   buildAffiliateHomeLink,
   buildAffiliateProductLink,
+  tierForSales,
   updateAffiliateProfile,
   type AffiliateDashboardData,
   type AffiliateOrder,
@@ -107,12 +109,14 @@ export function OverviewPanel({
 }) {
   const { user, affiliate, stats, orders } = data;
   const mainLink = buildAffiliateHomeLink(affiliate.code);
+  const tier = tierForSales(stats.successfulSales);
+  const nextPct = Math.round(tier.nextSaleRate * 100);
 
   const cards = [
     { label: "Total Clicks", value: String(stats.totalClicks), hint: "Referral link visits" },
     { label: "Total Orders", value: String(stats.totalOrders), hint: "All referred orders" },
-    { label: "Successful Sales", value: String(stats.successfulSales), hint: "Confirmed / completed orders" },
-    { label: "Total Commission Earned", value: rupees(stats.totalCommissionEarned), hint: "20% on successful sales" },
+    { label: "Successful Sales", value: String(stats.successfulSales), hint: `${tier.current.badge} ${tier.current.name} Tier` },
+    { label: "Total Commission Earned", value: rupees(stats.totalCommissionEarned), hint: "10%–20% tiered commission" },
     {
       label: "Pending Commission",
       value: rupees(stats.pendingCommission),
@@ -131,10 +135,13 @@ export function OverviewPanel({
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.25em] text-earth">Welcome back</p>
             <h2 className="mt-1 font-display text-3xl font-bold text-primary">{user.name}</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Unique Affiliate ID:{" "}
+            <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+              <span>Unique Affiliate ID:</span>
               <span className="rounded-full bg-primary px-3 py-0.5 font-mono text-xs font-bold text-primary-foreground">
                 {affiliate.code}
+              </span>
+              <span className="rounded-full bg-gold/25 px-3 py-0.5 text-xs font-semibold text-primary">
+                {tier.current.badge} {tier.current.name} · Next sale: {nextPct}%
               </span>
             </p>
           </div>
@@ -143,12 +150,48 @@ export function OverviewPanel({
             onClick={() => onNavigate("products")}
             className="rounded-full bg-gradient-gold px-5 py-2.5 text-sm font-semibold text-accent-foreground shadow-warm transition hover:scale-105"
           >
-            Promote Products (20% Commission)
+            Promote Products (Up to 20%)
           </button>
         </div>
 
         <div className="mt-5">
           <CopyShareRow label="Your Unique Affiliate Link" url={mainLink} />
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-border bg-card p-5 shadow-warm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-display text-xl font-bold text-primary">Commission Levels (Earn up to 20%)</h3>
+            <p className="text-xs text-muted-foreground">
+              {tier.next
+                ? `${tier.salesToNext} more completed sale${tier.salesToNext === 1 ? "" : "s"} to unlock ${tier.next.badge} ${tier.next.name} (${tier.next.percent}% Commission)`
+                : "🥇 Top Gold tier unlocked! You earn 20% commission on every successful order."}
+            </p>
+          </div>
+        </div>
+        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          {AFFILIATE_TIERS.map((t) => {
+            const active = tier.current.id === t.id;
+            return (
+              <div
+                key={t.id}
+                className={`rounded-xl border p-3.5 transition ${
+                  active ? "border-gold bg-primary text-primary-foreground shadow-warm" : "border-border bg-secondary/40 text-primary"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold">
+                    {t.badge} {t.name}
+                  </span>
+                  <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${active ? "bg-gold text-primary" : "bg-card text-earth"}`}>
+                    {t.percent}%
+                  </span>
+                </div>
+                <p className={`mt-1 text-xs ${active ? "opacity-90" : "text-muted-foreground"}`}>{t.salesLabel}</p>
+              </div>
+            );
+          })}
         </div>
       </div>
 
@@ -171,7 +214,7 @@ export function OverviewPanel({
         </div>
         {orders.length === 0 ? (
           <p className="mt-4 text-sm text-muted-foreground">
-            No orders yet. Share your affiliate link or a product link to start earning 20% commission!
+            No orders yet. Share your affiliate link or a product link to earn 10%–20% commission on every successful order!
           </p>
         ) : (
           <div className="mt-4 overflow-x-auto">
@@ -181,13 +224,14 @@ export function OverviewPanel({
                   <th className="py-2 pr-3">Order</th>
                   <th className="py-2 pr-3">Items</th>
                   <th className="py-2 pr-3">Amount</th>
-                  <th className="py-2 pr-3">Commission (20%)</th>
+                  <th className="py-2 pr-3">Commission</th>
                   <th className="py-2">Status</th>
                 </tr>
               </thead>
               <tbody>
                 {orders.slice(0, 5).map((o) => {
                   const comm = o.status === "cancelled" || o.status === "refunded" ? 0 : Math.round(o.orderTotal * o.commissionRate);
+                  const pct = Math.round(o.commissionRate * 100);
                   return (
                     <tr key={o.id} className="border-b border-border/60 last:border-0">
                       <td className="py-3 pr-3 font-mono text-xs font-semibold text-primary">{o.id}</td>
@@ -195,7 +239,9 @@ export function OverviewPanel({
                         {o.items.map((it) => `${it.productName} ${it.weight} ×${it.qty}`).join(", ")}
                       </td>
                       <td className="py-3 pr-3 font-semibold">{rupees(o.orderTotal)}</td>
-                      <td className="py-3 pr-3 font-semibold text-earth">{rupees(comm)}</td>
+                      <td className="py-3 pr-3 font-semibold text-earth">
+                        {rupees(comm)} <span className="text-xs font-normal text-muted-foreground">({pct}%)</span>
+                      </td>
                       <td className="py-3">
                         <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${ORDER_BADGE[o.status]}`}>
                           {o.status}
@@ -218,6 +264,8 @@ export function LinksPanel({ data }: { data: AffiliateDashboardData }) {
   const selected = data.products.find((p) => p.id === selectedId) ?? data.products[0];
   const mainLink = buildAffiliateHomeLink(data.affiliate.code);
   const productLink = selected ? buildAffiliateProductLink(data.affiliate.code, selected) : mainLink;
+  const { nextSaleRate } = tierForSales(data.stats.successfulSales);
+  const activePct = Math.round(nextSaleRate * 100);
 
   return (
     <div className="space-y-6">
@@ -250,7 +298,7 @@ export function LinksPanel({ data }: { data: AffiliateDashboardData }) {
                 </label>
                 <div className="mt-3">
                   <CopyShareRow
-                    label={selected ? `${selected.name} (${selected.weight}) · Earn ${rupees(Math.round(discountedPrice(selected) * 0.2))}/order` : "Product Link"}
+                    label={selected ? `${selected.name} (${selected.weight}) · Earn ${rupees(Math.round(discountedPrice(selected) * nextSaleRate))}/order (${activePct}%)` : "Product Link"}
                     url={productLink}
                   />
                 </div>
@@ -285,6 +333,8 @@ export function LinksPanel({ data }: { data: AffiliateDashboardData }) {
 export function ProductsPanel({ data }: { data: AffiliateDashboardData }) {
   const [generated, setGenerated] = useState<Record<string, string>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const { nextSaleRate } = tierForSales(data.stats.successfulSales);
+  const activePct = Math.round(nextSaleRate * 100);
 
   async function generateAndCopy(p: Product) {
     const link = buildAffiliateProductLink(data.affiliate.code, p);
@@ -303,7 +353,8 @@ export function ProductsPanel({ data }: { data: AffiliateDashboardData }) {
       <div className="rounded-2xl border border-border bg-card p-6 shadow-warm">
         <h2 className="font-display text-2xl font-bold text-primary">Promote Haryanvi Swad Products</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Earn <b>20% commission</b> on every successful order. Click <b>Generate Affiliate Link</b> on any product below.
+          Earn <b>up to 20% commission</b> (🥉 1–10 Sales: 10% · 🥈 11–20 Sales: 15% · 🥇 21+ Sales: 20%). Your active rate is{" "}
+          <b>{activePct}%</b>. Click <b>Generate Affiliate Link</b> on any product below.
         </p>
       </div>
 
@@ -315,7 +366,7 @@ export function ProductsPanel({ data }: { data: AffiliateDashboardData }) {
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {data.products.map((p) => {
             const price = discountedPrice(p);
-            const commission = Math.round(price * 0.2);
+            const commission = Math.round(price * nextSaleRate);
             const link = generated[p.id];
             return (
               <div key={p.id} className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-warm">
@@ -331,7 +382,9 @@ export function ProductsPanel({ data }: { data: AffiliateDashboardData }) {
                     <p className="mt-1 font-display text-xl font-bold text-earth">
                       {rupees(price)} {price < p.mrp && <s className="text-xs font-normal text-muted-foreground">{rupees(p.mrp)}</s>}
                     </p>
-                    <p className="text-xs font-semibold text-whatsapp">Your 20% Commission: {rupees(commission)}</p>
+                    <p className="text-xs font-semibold text-whatsapp">
+                      Your {activePct}% Commission: {rupees(commission)}
+                    </p>
                   </div>
                 </div>
                 <div className="mt-auto border-t border-border bg-secondary/40 p-4">
@@ -381,13 +434,14 @@ export function OrdersPanel({ orders }: { orders: AffiliateOrder[] }) {
                 <th className="py-2 pr-3">Customer</th>
                 <th className="py-2 pr-3">Products</th>
                 <th className="py-2 pr-3">Order Total</th>
-                <th className="py-2 pr-3">20% Commission</th>
+                <th className="py-2 pr-3">Commission</th>
                 <th className="py-2">Status</th>
               </tr>
             </thead>
             <tbody>
               {orders.map((o) => {
                 const comm = o.status === "cancelled" || o.status === "refunded" ? 0 : Math.round(o.orderTotal * o.commissionRate);
+                const pct = Math.round(o.commissionRate * 100);
                 return (
                   <tr key={o.id} className="border-b border-border/60 align-top last:border-0">
                     <td className="py-3 pr-3 font-mono text-xs font-semibold text-primary">{o.id}</td>
@@ -397,7 +451,9 @@ export function OrdersPanel({ orders }: { orders: AffiliateOrder[] }) {
                       {o.items.map((it) => `${it.productName} (${it.weight}) ×${it.qty}`).join(", ")}
                     </td>
                     <td className="py-3 pr-3 font-semibold">{rupees(o.orderTotal)}</td>
-                    <td className="py-3 pr-3 font-semibold text-earth">{rupees(comm)}</td>
+                    <td className="py-3 pr-3 font-semibold text-earth">
+                      {rupees(comm)} <span className="text-xs font-normal text-muted-foreground">({pct}%)</span>
+                    </td>
                     <td className="py-3">
                       <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${ORDER_BADGE[o.status]}`}>
                         {o.status}

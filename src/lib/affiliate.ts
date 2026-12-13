@@ -32,6 +32,55 @@ export type AffiliateDashboardData = {
   recentClicks: AffiliateClick[];
 };
 
+export type AffiliateTierId = "bronze" | "silver" | "gold";
+
+export type AffiliateTierInfo = {
+  id: AffiliateTierId;
+  name: string;
+  badge: string;
+  salesLabel: string;
+  minSales: number;
+  rate: number;
+  percent: number;
+};
+
+export const AFFILIATE_TIERS: AffiliateTierInfo[] = [
+  { id: "bronze", name: "Bronze", badge: "🥉", salesLabel: "1–10 Sales", minSales: 0, rate: 0.1, percent: 10 },
+  { id: "silver", name: "Silver", badge: "🥈", salesLabel: "11–20 Sales", minSales: 11, rate: 0.15, percent: 15 },
+  { id: "gold", name: "Gold", badge: "🥇", salesLabel: "21+ Sales", minSales: 21, rate: 0.2, percent: 20 },
+];
+
+export const MAX_AFFILIATE_COMMISSION_PERCENT = 20;
+
+export function rateForSaleNumber(saleNumber: number): number {
+  if (saleNumber >= 21) return 0.2;
+  if (saleNumber >= 11) return 0.15;
+  return 0.1;
+}
+
+export function tierForSales(completedSales: number): {
+  current: AffiliateTierInfo;
+  next: AffiliateTierInfo | null;
+  salesToNext: number;
+  nextSaleRate: number;
+} {
+  const current =
+    completedSales >= 21
+      ? AFFILIATE_TIERS[2]!
+      : completedSales >= 11
+        ? AFFILIATE_TIERS[1]!
+        : AFFILIATE_TIERS[0]!;
+  const next =
+    current.id === "bronze" ? AFFILIATE_TIERS[1]! : current.id === "silver" ? AFFILIATE_TIERS[2]! : null;
+  const salesToNext = next ? Math.max(0, next.minSales - completedSales) : 0;
+  return {
+    current,
+    next,
+    salesToNext,
+    nextSaleRate: rateForSaleNumber(completedSales + 1),
+  };
+}
+
 const otpRequestSchema = z.object({
   email: z.string().trim().email("Please enter a valid email address.").max(120),
 });

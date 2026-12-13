@@ -52,7 +52,7 @@ function AffiliateLoginPage() {
           <p className="text-xs font-semibold uppercase tracking-[0.25em] text-earth">Haryanvi Swad Affiliate</p>
           <h1 className="mt-2 font-display text-3xl font-bold text-primary sm:text-4xl">Affiliate Login</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Log in to track your clicks, orders, and 20% commission on every successful sale.
+            Log in to track your clicks, orders, tier progress (10%–20%), and commission on every successful sale.
           </p>
 
           <form onSubmit={onSubmit} className="mt-6 space-y-4">
