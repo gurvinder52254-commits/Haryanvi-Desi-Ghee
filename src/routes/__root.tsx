@@ -12,8 +12,9 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
-import { SITE, type PriceOverrides } from "@/config/site";
-import { ProductPricesContext, getProductPrices } from "@/lib/product-prices";
+import { SITE, type CategoryVisibility, type PriceOverrides } from "@/config/site";
+import { ProductPricesContext, getCategoryVisibility, getProductPrices } from "@/lib/product-prices";
+import { useAffiliateReferralTracker } from "@/lib/affiliate-client";
 
 const ADSENSE_CLIENT = SITE.adsensePublisherId ? `ca-${SITE.adsensePublisherId}` : "";
 
@@ -78,7 +79,10 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  loader: () => getProductPrices(),
+  loader: async () => {
+    const [overrides, categories] = await Promise.all([getProductPrices(), getCategoryVisibility()]);
+    return { overrides, categories };
+  },
   head: () => ({
     meta: [
       { charSet: "utf-8" },
@@ -161,16 +165,20 @@ gtag('js', new Date());`,
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
-  const loadedOverrides = Route.useLoaderData();
-  const [overrides, setOverrides] = useState<PriceOverrides>(() => loadedOverrides ?? {});
+  const loaded = Route.useLoaderData();
+  const [overrides, setOverrides] = useState<PriceOverrides>(() => loaded?.overrides ?? {});
+  const [categories, setCategories] = useState<CategoryVisibility>(() => loaded?.categories ?? {});
+
+  useAffiliateReferralTracker();
 
   useEffect(() => {
-    if (loadedOverrides) setOverrides(loadedOverrides);
-  }, [loadedOverrides]);
+    if (loaded?.overrides) setOverrides(loaded.overrides);
+    if (loaded?.categories) setCategories(loaded.categories);
+  }, [loaded]);
 
   return (
     <QueryClientProvider client={queryClient}>
-      <ProductPricesContext.Provider value={{ overrides, setOverrides }}>
+      <ProductPricesContext.Provider value={{ overrides, setOverrides, categories, setCategories }}>
         {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
         <Outlet />
       </ProductPricesContext.Provider>

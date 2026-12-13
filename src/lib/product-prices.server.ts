@@ -2,10 +2,14 @@
 // Import only with `await import(...)` inside server handlers.
 import fs from "node:fs/promises";
 import path from "node:path";
-import { PRODUCTS, discountFor, inStock, type PriceOverride, type PriceOverrides } from "@/config/site";
+import { GHEE_TYPES, PRODUCTS, discountFor, inStock, type CategoryVisibility, type GheeType, type PriceOverride, type PriceOverrides } from "@/config/site";
 
 function storePath() {
   return process.env["PRODUCT_PRICES_FILE"] || path.join(process.cwd(), "data", "product-prices.json");
+}
+
+function categoryStorePath() {
+  return process.env["CATEGORY_VISIBILITY_FILE"] || path.join(process.cwd(), "data", "category-visibility.json");
 }
 
 let writeQueue: Promise<unknown> = Promise.resolve();
@@ -55,12 +59,15 @@ export async function readPriceOverrides(): Promise<PriceOverrides> {
   }
 }
 
-async function writePriceOverrides(overrides: PriceOverrides) {
-  const file = storePath();
+async function writeJsonAtomic(file: string, data: unknown) {
   await fs.mkdir(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
-  await fs.writeFile(tmp, JSON.stringify(overrides, null, 2), "utf8");
+  await fs.writeFile(tmp, JSON.stringify(data, null, 2), "utf8");
   await fs.rename(tmp, file);
+}
+
+async function writePriceOverrides(overrides: PriceOverrides) {
+  await writeJsonAtomic(storePath(), overrides);
 }
 
 export function savePriceOverrides(updates: Record<string, PriceOverride>): Promise<PriceOverrides> {
@@ -90,6 +97,40 @@ export function resetPriceOverride(id?: string): Promise<PriceOverrides> {
     const next = { ...current };
     delete next[id];
     await writePriceOverrides(next);
+    return next;
+  });
+}
+
+const VALID_CATEGORY_IDS = new Set<GheeType>(GHEE_TYPES.map((t) => t.id));
+
+export async function readCategoryVisibility(): Promise<CategoryVisibility> {
+  try {
+    const raw = JSON.parse(await fs.readFile(categoryStorePath(), "utf8"));
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+    const out: CategoryVisibility = {};
+    for (const [id, val] of Object.entries(raw as Record<string, unknown>)) {
+      if (VALID_CATEGORY_IDS.has(id as GheeType) && val === false) {
+        out[id as GheeType] = false;
+      }
+    }
+    return out;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return {};
+    console.error("Failed to read category visibility", err);
+    return {};
+  }
+}
+
+export function saveCategoryVisibility(id: GheeType, enabled: boolean): Promise<CategoryVisibility> {
+  return queued(async () => {
+    if (!VALID_CATEGORY_IDS.has(id)) {
+      throw new Error(`Unknown category: ${id}`);
+    }
+    const current = await readCategoryVisibility();
+    const next: CategoryVisibility = { ...current };
+    if (enabled) delete next[id];
+    else next[id] = false;
+    await writeJsonAtomic(categoryStorePath(), next);
     return next;
   });
 }

@@ -1,13 +1,25 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { adminLogin, adminLogout, getAdminStatus } from "@/lib/admin-auth";
 import { adminDeletePost, adminListPosts, adminSavePost, postInputSchema, slugify, type BlogPost, type PostInput } from "@/lib/blog";
 import { formatDate } from "@/components/article-body";
 import { LAB_REPORT_ACCEPT, LAB_REPORT_MAX_MB, LAB_REPORT_URL, LAB_TEXT_MAX, checkLabReportFile, formatBytes, getLabReport, type LabReportInfo } from "@/lib/lab-report";
-import { adminGetProductPrices, adminResetProductPrice, adminSaveProductPrices, useProductPricesController } from "@/lib/product-prices";
+import { adminGetCategoryVisibility, adminGetProductPrices, adminResetProductPrice, adminSaveProductPrices, adminSetCategoryVisibility, useProductPricesController } from "@/lib/product-prices";
 import { productImage } from "@/lib/product-media";
 import { adminSeoAudit, type SeoAuditResult } from "@/lib/seo-audit";
-import { GHEE_TYPES, PRODUCTS, SITE, applyPriceOverride, discountFor, discountedPrice, inStock, rupees, skuFor, type GheeType, type PriceOverride, type PriceOverrides, type Product } from "@/config/site";
+import {
+  adminListAffiliateData,
+  adminMarkAffiliateCommissionPaid,
+  adminUpdateAffiliateOrderStatus,
+  tierForSales,
+  type AffiliateCommission,
+  type AffiliateOrder,
+  type AffiliateProfile,
+  type AffiliateStats,
+  type OrderStatus,
+  type PublicAffiliateUser,
+} from "@/lib/affiliate";
+import { GHEE_TYPES, PRODUCTS, SITE, applyPriceOverride, discountFor, discountedPrice, inStock, isCategoryVisible, rupees, skuFor, type CategoryVisibility, type GheeType, type PriceOverride, type PriceOverrides, type Product } from "@/config/site";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({
@@ -73,6 +85,7 @@ function AdminPage() {
 const TABS = [
   { id: "blog", label: "Blog Posts" },
   { id: "products", label: "Products" },
+  { id: "affiliates", label: "Affiliates" },
   { id: "lab", label: "Lab Report" },
   { id: "seo", label: "SEO Check" },
 ] as const;
@@ -97,6 +110,7 @@ function AdminTabs({ onSessionExpired }: { onSessionExpired: () => void }) {
       </div>
       {tab === "blog" && <BlogManager onSessionExpired={onSessionExpired} />}
       {tab === "products" && <ProductsManager onSessionExpired={onSessionExpired} />}
+      {tab === "affiliates" && <AffiliatesManager onSessionExpired={onSessionExpired} />}
       {tab === "lab" && <LabReportManager onSessionExpired={onSessionExpired} />}
       {tab === "seo" && <SeoChecker onSessionExpired={onSessionExpired} />}
     </div>
@@ -452,8 +466,10 @@ function isRowDirty(p: Product, draft: ProductDraft, saved: PriceOverrides) {
 
 function ProductsManager({ onSessionExpired }: { onSessionExpired: () => void }) {
   const router = useRouter();
-  const { setOverrides } = useProductPricesController();
+  const { setOverrides, setCategories } = useProductPricesController();
   const [saved, setSaved] = useState<PriceOverrides | null>(null);
+  const [visibility, setVisibility] = useState<CategoryVisibility>({});
+  const [togglingCategory, setTogglingCategory] = useState<GheeType | null>(null);
   const [drafts, setDrafts] = useState<Record<string, ProductDraft>>({});
   const [filter, setFilter] = useState<GheeType | "all">("all");
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -462,10 +478,12 @@ function ProductsManager({ onSessionExpired }: { onSessionExpired: () => void })
 
   async function load() {
     try {
-      const data = await adminGetProductPrices();
+      const [data, catData] = await Promise.all([adminGetProductPrices(), adminGetCategoryVisibility()]);
       setSaved(data);
       setDrafts(buildAllDrafts(data));
       setOverrides(data);
+      setVisibility(catData);
+      setCategories(catData);
     } catch (err) {
       const msg = errMessage(err, "Could not load product prices.");
       if (msg.startsWith("Not authorised")) onSessionExpired();
@@ -542,6 +560,27 @@ function ProductsManager({ onSessionExpired }: { onSessionExpired: () => void })
     }
   }
 
+  async function toggleCategory(id: GheeType) {
+    const nextEnabled = !isCategoryVisible(id, visibility);
+    const info = GHEE_TYPES.find((t) => t.id === id);
+    setError("");
+    setNotice("");
+    setTogglingCategory(id);
+    try {
+      const next = await adminSetCategoryVisibility({ data: { id, enabled: nextEnabled } });
+      setVisibility(next);
+      setCategories(next);
+      await router.invalidate();
+      setNotice(`${info?.label ?? id} category turned ${nextEnabled ? "ON" : "OFF"}.`);
+    } catch (err) {
+      const msg = errMessage(err, "Could not update category visibility.");
+      if (msg.startsWith("Not authorised")) onSessionExpired();
+      else setError(msg);
+    } finally {
+      setTogglingCategory(null);
+    }
+  }
+
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -564,6 +603,50 @@ function ProductsManager({ onSessionExpired }: { onSessionExpired: () => void })
         </div>
       </div>
 
+      <div className="mt-6 rounded-2xl bg-card p-5 shadow-warm">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <h2 className="font-display text-xl font-bold text-primary">Product Categories (ON / OFF)</h2>
+            <p className="text-xs text-muted-foreground">Turn any category OFF to hide its filter button, packs, footer links and product page from customers.</p>
+          </div>
+        </div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {GHEE_TYPES.map((t) => {
+            const on = isCategoryVisible(t.id, visibility);
+            const busy = togglingCategory === t.id;
+            return (
+              <div
+                key={t.id}
+                className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 transition ${
+                  on ? "border-primary/25 bg-background" : "border-border bg-secondary/60 opacity-75"
+                }`}
+              >
+                <div className="min-w-0">
+                  <p className="truncate font-semibold text-primary">{t.label}</p>
+                  <p className="text-xs text-muted-foreground">{on ? "Visible on store" : "Hidden on store"}</p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={on}
+                  aria-label={`${t.label} category ${on ? "ON" : "OFF"}`}
+                  disabled={busy}
+                  onClick={() => toggleCategory(t.id)}
+                  className={`inline-flex shrink-0 items-center gap-2 rounded-full px-3 py-1.5 text-xs font-bold uppercase tracking-wider transition disabled:opacity-60 ${
+                    on
+                      ? "bg-primary text-primary-foreground hover:brightness-110"
+                      : "border border-border bg-card text-muted-foreground hover:bg-secondary"
+                  }`}
+                >
+                  <span className={`h-2.5 w-2.5 rounded-full ${on ? "bg-gold" : "bg-muted-foreground/50"}`} />
+                  {busy ? "..." : on ? "ON" : "OFF"}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
       <div className="mt-6 flex flex-wrap gap-2" role="group" aria-label="Filter by category">
         <button
           type="button"
@@ -574,6 +657,7 @@ function ProductsManager({ onSessionExpired }: { onSessionExpired: () => void })
         </button>
         {GHEE_TYPES.map((t) => {
           const count = PRODUCTS.filter((p) => p.type === t.id).length;
+          const on = isCategoryVisible(t.id, visibility);
           return (
             <button
               key={t.id}
@@ -581,7 +665,7 @@ function ProductsManager({ onSessionExpired }: { onSessionExpired: () => void })
               onClick={() => setFilter(t.id)}
               className={`rounded-full px-4 py-2 text-sm font-semibold transition ${filter === t.id ? "bg-primary text-primary-foreground" : "border border-border bg-card text-foreground hover:bg-secondary"}`}
             >
-              {t.label} ({count})
+              {t.label} ({count}){!on ? " · OFF" : ""}
             </button>
           );
         })}
@@ -596,16 +680,38 @@ function ProductsManager({ onSessionExpired }: { onSessionExpired: () => void })
         <div className="mt-8 space-y-8">
           {groups.map((group) => {
             const list = PRODUCTS.filter((p) => p.type === group.id);
+            const on = isCategoryVisible(group.id, visibility);
             return (
               <section key={group.id} className="rounded-2xl bg-card p-5 shadow-warm sm:p-6">
                 <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-3">
                   <div>
-                    <h2 className="font-display text-2xl font-bold text-primary">{group.label}</h2>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="font-display text-2xl font-bold text-primary">{group.label}</h2>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider ${
+                          on ? "bg-primary/10 text-primary" : "bg-destructive/10 text-destructive"
+                        }`}
+                      >
+                        {on ? "ON" : "OFF"}
+                      </span>
+                    </div>
                     <p className="text-xs text-muted-foreground">{group.hindi} · /products/{group.slug}</p>
                   </div>
-                  <a href={`/products/${group.slug}`} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-earth hover:underline">
-                    Open page ↗
-                  </a>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      disabled={togglingCategory === group.id}
+                      onClick={() => toggleCategory(group.id)}
+                      className="rounded-full border border-border bg-background px-3 py-1 text-xs font-semibold text-primary transition hover:bg-secondary disabled:opacity-60"
+                    >
+                      {togglingCategory === group.id ? "Updating..." : on ? "Turn OFF" : "Turn ON"}
+                    </button>
+                    {on && (
+                      <a href={`/products/${group.slug}`} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-earth hover:underline">
+                        Open page ↗
+                      </a>
+                    )}
+                  </div>
                 </div>
 
                 <ul className="mt-4 space-y-4">
@@ -1116,6 +1222,210 @@ function SeoChecker({ onSessionExpired }: { onSessionExpired: () => void }) {
           </section>
         </>
       )}
+    </div>
+  );
+}
+
+type AdminAffiliateRow = {
+  affiliate: AffiliateProfile;
+  user: PublicAffiliateUser | null;
+  stats: AffiliateStats;
+};
+
+function AffiliatesManager({ onSessionExpired }: { onSessionExpired: () => void }) {
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [affiliates, setAffiliates] = useState<AdminAffiliateRow[]>([]);
+  const [orders, setOrders] = useState<AffiliateOrder[]>([]);
+  const [commissions, setCommissions] = useState<AffiliateCommission[]>([]);
+  const [busyId, setBusyId] = useState("");
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const res = await adminListAffiliateData();
+      setAffiliates(res.affiliates);
+      setOrders(res.orders);
+      setCommissions(res.commissions);
+    } catch (err) {
+      const msg = errMessage(err, "Could not load affiliate data.");
+      if (msg.toLowerCase().includes("not authorised")) return onSessionExpired();
+      setError(msg);
+    } finally {
+      setLoading(false);
+    }
+  }, [onSessionExpired]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function changeStatus(orderId: string, status: OrderStatus) {
+    setBusyId(orderId);
+    setError("");
+    try {
+      await adminUpdateAffiliateOrderStatus({ data: { orderId, status } });
+      await load();
+    } catch (err) {
+      const msg = errMessage(err, "Could not update order status.");
+      if (msg.toLowerCase().includes("not authorised")) return onSessionExpired();
+      setError(msg);
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  async function togglePaid(commissionId: string, paid: boolean) {
+    setBusyId(commissionId);
+    setError("");
+    try {
+      await adminMarkAffiliateCommissionPaid({ data: { commissionId, paid } });
+      await load();
+    } catch (err) {
+      const msg = errMessage(err, "Could not update payout status.");
+      if (msg.toLowerCase().includes("not authorised")) return onSessionExpired();
+      setError(msg);
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  if (loading) {
+    return <div className="rounded-2xl bg-card p-8 text-center text-muted-foreground shadow-warm">Loading affiliate data...</div>;
+  }
+
+  const commByOrder = new Map(commissions.map((c) => [c.orderId, c]));
+
+  return (
+    <div className="space-y-6">
+      {error && <p role="alert" className="rounded-xl bg-destructive/10 px-4 py-3 text-sm font-medium text-destructive">{error}</p>}
+
+      <section className="rounded-2xl bg-card p-6 shadow-warm">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display text-2xl font-bold text-primary">Registered Affiliates ({affiliates.length})</h2>
+            <p className="text-sm text-muted-foreground">Tiered commission (Bronze 1–10 sales: 10%, Silver 11–20: 15%, Gold 21+: 20%) is earned on completed orders.</p>
+          </div>
+          <button type="button" onClick={() => void load()} className={btnGhost}>Refresh</button>
+        </div>
+        {affiliates.length === 0 ? (
+          <p className="mt-4 text-sm text-muted-foreground">No affiliates registered yet.</p>
+        ) : (
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full min-w-[42rem] text-left text-sm">
+              <thead>
+                <tr className="border-b border-border text-xs uppercase text-muted-foreground">
+                  <th className="py-2 pr-3">Affiliate</th>
+                  <th className="py-2 pr-3">Code</th>
+                  <th className="py-2 pr-3">Clicks</th>
+                  <th className="py-2 pr-3">Orders</th>
+                  <th className="py-2 pr-3">Sales</th>
+                  <th className="py-2 pr-3">Earned</th>
+                  <th className="py-2 pr-3">Pending</th>
+                  <th className="py-2">Paid</th>
+                </tr>
+              </thead>
+              <tbody>
+                {affiliates.map(({ affiliate, user, stats }) => {
+                  const tier = tierForSales(stats.successfulSales);
+                  return (
+                    <tr key={affiliate.id} className="border-b border-border/60 last:border-0">
+                      <td className="py-3 pr-3">
+                        <p className="font-semibold text-primary">{user?.name ?? "Unknown"}</p>
+                        <p className="text-xs text-muted-foreground">{user?.email}</p>
+                      </td>
+                      <td className="py-3 pr-3 font-mono text-xs font-bold text-earth">{affiliate.code}</td>
+                      <td className="py-3 pr-3">{stats.totalClicks}</td>
+                      <td className="py-3 pr-3">{stats.totalOrders}</td>
+                      <td className="py-3 pr-3">
+                        {stats.successfulSales}{" "}
+                        <span className="text-xs text-muted-foreground">({tier.current.badge} {tier.current.percent}%)</span>
+                      </td>
+                      <td className="py-3 pr-3 font-semibold text-primary">{rupees(stats.totalCommissionEarned)}</td>
+                      <td className="py-3 pr-3 font-semibold text-earth">{rupees(stats.pendingCommission)}</td>
+                      <td className="py-3 font-semibold text-whatsapp">{rupees(stats.paidCommission)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section className="rounded-2xl bg-card p-6 shadow-warm">
+        <h2 className="font-display text-2xl font-bold text-primary">Referred Orders & Commissions ({orders.length})</h2>
+        {orders.length === 0 ? (
+          <p className="mt-4 text-sm text-muted-foreground">No referred orders recorded yet.</p>
+        ) : (
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full min-w-[48rem] text-left text-sm">
+              <thead>
+                <tr className="border-b border-border text-xs uppercase text-muted-foreground">
+                  <th className="py-2 pr-3">Order</th>
+                  <th className="py-2 pr-3">Ref</th>
+                  <th className="py-2 pr-3">Customer</th>
+                  <th className="py-2 pr-3">Items</th>
+                  <th className="py-2 pr-3">Total</th>
+                  <th className="py-2 pr-3">Commission</th>
+                  <th className="py-2 pr-3">Order Status</th>
+                  <th className="py-2">Payout</th>
+                </tr>
+              </thead>
+              <tbody>
+                {orders.map((o) => {
+                  const comm = commByOrder.get(o.id);
+                  return (
+                    <tr key={o.id} className="border-b border-border/60 align-top last:border-0">
+                      <td className="py-3 pr-3 font-mono text-xs font-semibold text-primary">{o.id}</td>
+                      <td className="py-3 pr-3 font-mono text-xs font-bold text-earth">{o.affiliateCode}</td>
+                      <td className="py-3 pr-3">{o.customerName}</td>
+                      <td className="py-3 pr-3">{o.items.map((it) => `${it.productName} ${it.weight} ×${it.qty}`).join(", ")}</td>
+                      <td className="py-3 pr-3 font-semibold">{rupees(o.orderTotal)}</td>
+                      <td className="py-3 pr-3 font-semibold text-earth">
+                        {comm ? `${rupees(comm.amount)} (${Math.round(comm.rate * 100)}%)` : "—"}
+                      </td>
+                      <td className="py-3 pr-3">
+                        <select
+                          aria-label={`Status for ${o.id}`}
+                          disabled={busyId === o.id}
+                          value={o.status}
+                          onChange={(e) => void changeStatus(o.id, e.target.value as OrderStatus)}
+                          className="rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-semibold"
+                        >
+                          <option value="pending">pending</option>
+                          <option value="completed">completed</option>
+                          <option value="cancelled">cancelled</option>
+                          <option value="refunded">refunded</option>
+                        </select>
+                      </td>
+                      <td className="py-3">
+                        {comm && (comm.status === "approved" || comm.status === "paid") ? (
+                          <button
+                            type="button"
+                            disabled={busyId === comm.id}
+                            onClick={() => void togglePaid(comm.id, comm.status !== "paid")}
+                            className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                              comm.status === "paid"
+                                ? "bg-whatsapp/15 text-whatsapp hover:bg-whatsapp/25"
+                                : "bg-primary text-primary-foreground hover:brightness-110"
+                            }`}
+                          >
+                            {comm.status === "paid" ? "Paid ✓" : "Mark Paid"}
+                          </button>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">{comm?.status === "void" ? "Void (₹0)" : "Awaiting sale"}</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </div>
   );
 }

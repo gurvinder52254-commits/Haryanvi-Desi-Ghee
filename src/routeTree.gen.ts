@@ -21,6 +21,10 @@ import { Route as PrivacyPolicyRouteImport } from './routes/privacy-policy'
 import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as TermsRouteImport } from './routes/terms'
+import { Route as AffiliateIndexRouteImport } from './routes/affiliate.index'
+import { Route as AffiliateLoginRouteImport } from './routes/affiliate.login'
+import { Route as AffiliateSignupRouteImport } from './routes/affiliate.signup'
+import { Route as ApiAffiliateTrackRouteImport } from './routes/api.affiliate-track'
 import { Route as ApiLabReportRouteImport } from './routes/api.lab-report'
 import { Route as BlogIndexRouteImport } from './routes/blog.index'
 import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
@@ -86,6 +90,26 @@ const TermsRoute = TermsRouteImport.update({
   path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AffiliateIndexRoute = AffiliateIndexRouteImport.update({
+  id: '/affiliate/',
+  path: '/affiliate/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AffiliateLoginRoute = AffiliateLoginRouteImport.update({
+  id: '/affiliate/login',
+  path: '/affiliate/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AffiliateSignupRoute = AffiliateSignupRouteImport.update({
+  id: '/affiliate/signup',
+  path: '/affiliate/signup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAffiliateTrackRoute = ApiAffiliateTrackRouteImport.update({
+  id: '/api/affiliate-track',
+  path: '/api/affiliate-track',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiLabReportRoute = ApiLabReportRouteImport.update({
   id: '/api/lab-report',
   path: '/api/lab-report',
@@ -120,9 +144,13 @@ export interface FileRoutesByFullPath {
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/terms': typeof TermsRoute
+  '/affiliate/login': typeof AffiliateLoginRoute
+  '/affiliate/signup': typeof AffiliateSignupRoute
+  '/api/affiliate-track': typeof ApiAffiliateTrackRoute
   '/api/lab-report': typeof ApiLabReportRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/products/$slug': typeof ProductsSlugRoute
+  '/affiliate/': typeof AffiliateIndexRoute
   '/blog/': typeof BlogIndexRoute
 }
 export interface FileRoutesByTo {
@@ -138,9 +166,13 @@ export interface FileRoutesByTo {
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/terms': typeof TermsRoute
+  '/affiliate/login': typeof AffiliateLoginRoute
+  '/affiliate/signup': typeof AffiliateSignupRoute
+  '/api/affiliate-track': typeof ApiAffiliateTrackRoute
   '/api/lab-report': typeof ApiLabReportRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/products/$slug': typeof ProductsSlugRoute
+  '/affiliate': typeof AffiliateIndexRoute
   '/blog': typeof BlogIndexRoute
 }
 export interface FileRoutesById {
@@ -157,9 +189,13 @@ export interface FileRoutesById {
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/terms': typeof TermsRoute
+  '/affiliate/login': typeof AffiliateLoginRoute
+  '/affiliate/signup': typeof AffiliateSignupRoute
+  '/api/affiliate-track': typeof ApiAffiliateTrackRoute
   '/api/lab-report': typeof ApiLabReportRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/products/$slug': typeof ProductsSlugRoute
+  '/affiliate/': typeof AffiliateIndexRoute
   '/blog/': typeof BlogIndexRoute
 }
 export interface FileRouteTypes {
@@ -177,9 +213,13 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/sitemap.xml'
     | '/terms'
+    | '/affiliate/login'
+    | '/affiliate/signup'
+    | '/api/affiliate-track'
     | '/api/lab-report'
     | '/blog/$slug'
     | '/products/$slug'
+    | '/affiliate/'
     | '/blog/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -195,9 +235,13 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/sitemap.xml'
     | '/terms'
+    | '/affiliate/login'
+    | '/affiliate/signup'
+    | '/api/affiliate-track'
     | '/api/lab-report'
     | '/blog/$slug'
     | '/products/$slug'
+    | '/affiliate'
     | '/blog'
   id:
     | '__root__'
@@ -213,9 +257,13 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/sitemap.xml'
     | '/terms'
+    | '/affiliate/login'
+    | '/affiliate/signup'
+    | '/api/affiliate-track'
     | '/api/lab-report'
     | '/blog/$slug'
     | '/products/$slug'
+    | '/affiliate/'
     | '/blog/'
   fileRoutesById: FileRoutesById
 }
@@ -232,9 +280,13 @@ export interface RootRouteChildren {
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   TermsRoute: typeof TermsRoute
+  AffiliateLoginRoute: typeof AffiliateLoginRoute
+  AffiliateSignupRoute: typeof AffiliateSignupRoute
+  ApiAffiliateTrackRoute: typeof ApiAffiliateTrackRoute
   ApiLabReportRoute: typeof ApiLabReportRoute
   BlogSlugRoute: typeof BlogSlugRoute
   ProductsSlugRoute: typeof ProductsSlugRoute
+  AffiliateIndexRoute: typeof AffiliateIndexRoute
   BlogIndexRoute: typeof BlogIndexRoute
 }
 
@@ -324,6 +376,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/affiliate/': {
+      id: '/affiliate/'
+      path: '/affiliate'
+      fullPath: '/affiliate/'
+      preLoaderRoute: typeof AffiliateIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/affiliate/login': {
+      id: '/affiliate/login'
+      path: '/affiliate/login'
+      fullPath: '/affiliate/login'
+      preLoaderRoute: typeof AffiliateLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/affiliate/signup': {
+      id: '/affiliate/signup'
+      path: '/affiliate/signup'
+      fullPath: '/affiliate/signup'
+      preLoaderRoute: typeof AffiliateSignupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/affiliate-track': {
+      id: '/api/affiliate-track'
+      path: '/api/affiliate-track'
+      fullPath: '/api/affiliate-track'
+      preLoaderRoute: typeof ApiAffiliateTrackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/lab-report': {
       id: '/api/lab-report'
       path: '/api/lab-report'
@@ -368,9 +448,13 @@ const rootRouteChildren: RootRouteChildren = {
   RobotsDottxtRoute: RobotsDottxtRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   TermsRoute: TermsRoute,
+  AffiliateLoginRoute: AffiliateLoginRoute,
+  AffiliateSignupRoute: AffiliateSignupRoute,
+  ApiAffiliateTrackRoute: ApiAffiliateTrackRoute,
   ApiLabReportRoute: ApiLabReportRoute,
   BlogSlugRoute: BlogSlugRoute,
   ProductsSlugRoute: ProductsSlugRoute,
+  AffiliateIndexRoute: AffiliateIndexRoute,
   BlogIndexRoute: BlogIndexRoute,
 }
 export const routeTree = rootRouteImport

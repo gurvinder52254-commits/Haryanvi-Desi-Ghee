@@ -33,3 +33,4 @@ dist-ssr
 
 # Customer reviews saved at runtime
 /data/
+.env

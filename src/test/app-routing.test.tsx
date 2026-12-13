@@ -14,4 +14,13 @@ describe("App routing", () => {
 
     expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
   });
+
+  it("matches affiliate routes (/affiliate, /affiliate/login, /affiliate/signup)", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+
+    for (const url of ["/affiliate", "/affiliate/login", "/affiliate/signup"]) {
+      const matches = router.matchRoutes(url);
+      expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
+    }
+  });
 });

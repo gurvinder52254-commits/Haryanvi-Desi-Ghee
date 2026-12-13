@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { createContext, useContext } from "react";
 import { z } from "zod";
-import { PRODUCTS, type PriceOverrides } from "@/config/site";
+import { PRODUCTS, visibleCategories, type CategoryVisibility, type PriceOverrides } from "@/config/site";
 
 const priceEntrySchema = z.object({
   mrp: z.number().int().min(1, "MRP must be at least ₹1.").max(1_000_000, "MRP is too high."),
@@ -15,6 +15,11 @@ const savePricesSchema = z.object({
 
 const resetPriceSchema = z.object({
   id: z.string().optional(),
+});
+
+const categoryToggleSchema = z.object({
+  id: z.enum(["cow", "buffalo", "oil", "atta"]),
+  enabled: z.boolean(),
 });
 
 async function requireAdmin() {
@@ -55,18 +60,49 @@ export const adminResetProductPrice = createServerFn({ method: "POST" })
     return s.resetPriceOverride(data.id);
   });
 
+export const getCategoryVisibility = createServerFn({ method: "GET" }).handler(async (): Promise<CategoryVisibility> => {
+  const s = await import("./product-prices.server");
+  return s.readCategoryVisibility();
+});
+
+export const adminGetCategoryVisibility = createServerFn({ method: "GET" }).handler(async (): Promise<CategoryVisibility> => {
+  await requireAdmin();
+  const s = await import("./product-prices.server");
+  return s.readCategoryVisibility();
+});
+
+export const adminSetCategoryVisibility = createServerFn({ method: "POST" })
+  .validator((input: unknown) => categoryToggleSchema.parse(input))
+  .handler(async ({ data }): Promise<CategoryVisibility> => {
+    await requireAdmin();
+    const s = await import("./product-prices.server");
+    return s.saveCategoryVisibility(data.id, data.enabled);
+  });
+
 type ProductPricesContextValue = {
   overrides: PriceOverrides;
   setOverrides: (next: PriceOverrides) => void;
+  categories: CategoryVisibility;
+  setCategories: (next: CategoryVisibility) => void;
 };
 
 export const ProductPricesContext = createContext<ProductPricesContextValue>({
   overrides: {},
   setOverrides: () => {},
+  categories: {},
+  setCategories: () => {},
 });
 
 export function useProductOverrides(): PriceOverrides {
   return useContext(ProductPricesContext).overrides;
+}
+
+export function useCategoryVisibility(): CategoryVisibility {
+  return useContext(ProductPricesContext).categories;
+}
+
+export function useVisibleCategories() {
+  return visibleCategories(useCategoryVisibility());
 }
 
 export function useProductPricesController() {

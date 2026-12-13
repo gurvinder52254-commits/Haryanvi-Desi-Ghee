@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { listPublishedPosts } from "@/lib/blog";
-import { GHEE_TYPES } from "@/config/site";
+import { visibleCategories } from "@/config/site";
+import { readCategoryVisibility } from "@/lib/product-prices.server";
 import { siteOrigin } from "@/lib/site-origin";
 
 // /sitemap.xml – lists every public page and published blog post for Google.
@@ -13,12 +14,12 @@ export const Route = createFileRoute("/sitemap.xml")({
     handlers: {
       GET: async ({ request }) => {
         const origin = siteOrigin(request);
-        const posts = await listPublishedPosts();
+        const [posts, visibility] = await Promise.all([listPublishedPosts(), readCategoryVisibility()]);
         const pages = [
           { loc: "/", priority: "1.0", changefreq: "weekly" },
           { loc: "/blog", priority: "0.9", changefreq: "weekly", lastmod: posts[0]?.updatedAt },
           { loc: "/about", priority: "0.6", changefreq: "monthly" },
-          ...GHEE_TYPES.map((t) => ({ loc: `/products/${t.slug}`, priority: "0.9", changefreq: "weekly" })),
+          ...visibleCategories(visibility).map((t) => ({ loc: `/products/${t.slug}`, priority: "0.9", changefreq: "weekly" })),
           { loc: "/lab-tested", priority: "0.7", changefreq: "monthly" },
           { loc: "/free-delivery", priority: "0.7", changefreq: "monthly" },
           { loc: "/faq", priority: "0.7", changefreq: "monthly" },

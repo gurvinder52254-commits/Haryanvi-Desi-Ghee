@@ -41,6 +41,7 @@ export const Route = createFileRoute("/robots.txt")({
           ...BOTS.map((b) => `User-agent: ${b}`),
           "Allow: /",
           "Disallow: /admin",
+          "Disallow: /affiliate",
           "",
           `Sitemap: ${origin}/sitemap.xml`,
           "",

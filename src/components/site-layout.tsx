@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { GHEE_TYPES, resolveProducts, whatsappLink } from "@/config/site";
-import { useProductOverrides } from "@/lib/product-prices";
+import { resolveProducts, whatsappLink } from "@/config/site";
+import { useProductOverrides, useVisibleCategories } from "@/lib/product-prices";
 import { CartButton, CartDrawer } from "@/components/cart";
 
 // Links work from every page: "/#products" scrolls on the home page and
@@ -121,6 +121,9 @@ export function Footer() {
               </li>
             ))}
             <li>
+              <a href="/affiliate" className="hover:text-gold">Affiliate Program</a>
+            </li>
+            <li>
               <a href="/privacy-policy" className="hover:text-gold">Privacy Policy</a>
             </li>
             <li>
@@ -133,7 +136,7 @@ export function Footer() {
         </div>
         <div>
           <p className="font-semibold text-gold">Products</p>
-          {GHEE_TYPES.map((t) => (
+          {useVisibleCategories().map((t) => (
             <div key={t.id} className="mt-3">
               <p className="text-sm font-semibold opacity-90">{t.label}</p>
               <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm opacity-80">

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { PRODUCTS, SITE, applyPriceOverride, discountFor, discountedPrice, rupees, whatsappTextLink, type Product } from "@/config/site";
 import { useProductOverrides } from "@/lib/product-prices";
+import { appendReferralToMessage } from "@/lib/affiliate-client";
 
 // Shopping cart, kept in the visitor's browser (localStorage) so it survives page
 // changes and reloads. Orders are sent on WhatsApp; nothing is stored on the server.
@@ -200,7 +201,7 @@ export function buildCartMessage(items: CartItem[], c: Customer) {
 }
 
 export function cartWhatsappLink(items: CartItem[], c: Customer) {
-  return whatsappTextLink(buildCartMessage(items, c));
+  return whatsappTextLink(appendReferralToMessage(buildCartMessage(items, c)));
 }
 
 // The customer's details are remembered only in their own browser, to fill the
