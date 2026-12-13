@@ -2,14 +2,15 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { PRODUCTS, discountedPrice, resolveProducts } from "@/config/site";
-import { readPriceOverrides, resetPriceOverride, savePriceOverrides } from "@/lib/product-prices.server";
+import { GHEE_TYPES, PRODUCTS, discountedPrice, isCategoryVisible, resolveProducts, visibleCategories } from "@/config/site";
+import { readCategoryVisibility, readPriceOverrides, resetPriceOverride, saveCategoryVisibility, savePriceOverrides } from "@/lib/product-prices.server";
 
 describe("Product price overrides", () => {
   let tmpDir = "";
 
   afterEach(async () => {
     delete process.env["PRODUCT_PRICES_FILE"];
+    delete process.env["CATEGORY_VISIBILITY_FILE"];
     if (tmpDir) {
       await fs.rm(tmpDir, { recursive: true, force: true });
       tmpDir = "";
@@ -54,5 +55,24 @@ describe("Product price overrides", () => {
 
     const afterReset = await resetPriceOverride("1kg");
     expect(afterReset).toEqual({});
+  });
+
+  it("filters visibleCategories and persists category ON/OFF toggles", async () => {
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "hdg-categories-"));
+    process.env["CATEGORY_VISIBILITY_FILE"] = path.join(tmpDir, "category-visibility.json");
+
+    expect(await readCategoryVisibility()).toEqual({});
+    expect(visibleCategories({}).length).toBe(GHEE_TYPES.length);
+
+    const afterOff = await saveCategoryVisibility("oil", false);
+    expect(afterOff).toEqual({ oil: false });
+    expect(isCategoryVisible("oil", afterOff)).toBe(false);
+    expect(isCategoryVisible("cow", afterOff)).toBe(true);
+    expect(visibleCategories(afterOff).map((c) => c.id)).toEqual(["cow", "buffalo", "atta"]);
+    expect(await readCategoryVisibility()).toEqual({ oil: false });
+
+    const afterOn = await saveCategoryVisibility("oil", true);
+    expect(afterOn).toEqual({});
+    expect(visibleCategories(afterOn).length).toBe(GHEE_TYPES.length);
   });
 });

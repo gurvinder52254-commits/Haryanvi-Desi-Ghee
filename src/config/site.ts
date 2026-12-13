@@ -49,6 +49,7 @@ export type GheeType = "cow" | "buffalo" | "oil" | "atta";
 export type Product = { id: string; type: GheeType; name: string; weight: string; mrp: number; discount?: number; tag?: string; inStock?: boolean };
 export type PriceOverride = { mrp: number; discount?: number | undefined; inStock?: boolean | undefined };
 export type PriceOverrides = Record<string, PriceOverride>;
+export type CategoryVisibility = Partial<Record<GheeType, boolean>>;
 
 export type GheeTypeInfo = {
   id: GheeType;
@@ -113,6 +114,14 @@ export const PRODUCT_CATEGORY = "Food, Beverages & Tobacco > Food Items > Cookin
 
 export function gheeType(id: GheeType) {
   return GHEE_TYPES.find((t) => t.id === id) as GheeTypeInfo;
+}
+
+export function isCategoryVisible(id: GheeType, visibility?: CategoryVisibility): boolean {
+  return visibility?.[id] !== false;
+}
+
+export function visibleCategories(visibility?: CategoryVisibility): GheeTypeInfo[] {
+  return GHEE_TYPES.filter((t) => isCategoryVisible(t.id, visibility));
 }
 
 export function inStock(p: Product) {

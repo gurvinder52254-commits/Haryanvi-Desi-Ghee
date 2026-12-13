@@ -1,5 +1,5 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Footer, Header, WaIcon } from "@/components/site-layout";
 import { AddToCartButton } from "@/components/cart";
 import { ShieldCheckIcon, TruckIcon } from "@/components/trust-strip";
@@ -8,17 +8,22 @@ import {
   DELIVERY,
   GHEE_TYPES,
   SITE,
+  buildOrderMessage,
   discountFor,
   discountedPrice,
   inStock,
+  isCategoryVisible,
   rupees,
   sizeKey,
   skuFor,
+  visibleCategories,
   whatsappLink,
+  whatsappTextLink,
   type GheeType,
 } from "@/config/site";
+import { appendReferralToMessage, getActiveReferral, submitAffiliateOrderIfReferred } from "@/lib/affiliate-client";
 import { getProductReviews } from "@/lib/reviews";
-import { getProductPrices, useProductOverrides } from "@/lib/product-prices";
+import { getCategoryVisibility, getProductPrices, useCategoryVisibility, useProductOverrides } from "@/lib/product-prices";
 import { absoluteUrl, productBackImage, productImage } from "@/lib/product-media";
 import { productPageUrl, productSchema, productsOf } from "@/lib/product-schema";
 import { productFaqs } from "@/lib/product-faqs";
@@ -34,10 +39,12 @@ export const Route = createFileRoute("/products/$slug")({
   loader: async ({ params }) => {
     const type = GHEE_TYPES.find((t) => t.slug === params.slug);
     if (!type) throw notFound();
-    const [{ reviews, summary }, priceOverrides] = await Promise.all([
+    const [categoryVisibility, { reviews, summary }, priceOverrides] = await Promise.all([
+      getCategoryVisibility(),
       getProductReviews({ data: { product: type.id } }),
       getProductPrices(),
     ]);
+    if (!isCategoryVisible(type.id, categoryVisibility)) throw notFound();
     return { typeId: type.id, reviews, summary, priceOverrides };
   },
   head: ({ loaderData }) => {
@@ -105,6 +112,7 @@ function Stars({ value, className = "" }: { value: number; className?: string })
 function ProductPage() {
   const { typeId, reviews, summary } = Route.useLoaderData();
   const overrides = useProductOverrides();
+  const categoryVisibility = useCategoryVisibility();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const type = GHEE_TYPES.find((t) => t.id === typeId) ?? GHEE_TYPES[0]!;
@@ -113,11 +121,15 @@ function ProductPage() {
   const selected = products.find((p) => sizeKey(p) === search.size) ?? fallback;
   const [qty, setQty] = useState(1);
   const [viewBack, setViewBack] = useState(false);
+  const [hasReferral, setHasReferral] = useState(false);
+  useEffect(() => {
+    setHasReferral(Boolean(getActiveReferral()));
+  }, []);
   const discount = discountFor(selected);
   const offer = discountedPrice(selected);
   const hasOffer = discount > 0 && offer < selected.mrp;
   const available = inStock(selected);
-  const other = GHEE_TYPES.find((t) => t.id !== type.id);
+  const other = visibleCategories(categoryVisibility).find((t) => t.id !== type.id);
   const Icon = TYPE_ICON[type.id];
   const OtherIcon = other ? TYPE_ICON[other.id] : null;
   const faqs = productFaqs(type, overrides);
@@ -254,7 +266,18 @@ function ProductPage() {
                     <button type="button" aria-label="Increase quantity" onClick={() => setQty(qty + 1)} className="px-4 py-2 text-lg">+</button>
                   </div>
                   {available ? (
-                    <a href={whatsappLink(selected, qty)} target="_blank" rel="noopener noreferrer" className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-whatsapp px-6 py-3.5 font-semibold text-whatsapp-foreground transition hover:brightness-110">
+                    <a
+                      href={hasReferral ? whatsappTextLink(appendReferralToMessage(buildOrderMessage(selected, qty))) : whatsappLink(selected, qty)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() =>
+                        submitAffiliateOrderIfReferred({
+                          items: [{ productId: selected.id, qty }],
+                          source: "whatsapp",
+                        })
+                      }
+                      className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-whatsapp px-6 py-3.5 font-semibold text-whatsapp-foreground transition hover:brightness-110"
+                    >
                       <WaIcon /> Buy Now on WhatsApp
                     </a>
                   ) : (

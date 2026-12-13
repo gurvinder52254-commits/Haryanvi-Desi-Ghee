@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import poster from "@/assets/hero-poster.jpg";
 import village from "@/assets/village.jpg";
-import { GHEE_TYPES, SITE, discountFor, discountedPrice, gheeType, productPath, resolveProducts, rupees, whatsappLink, type GheeType, type Product } from "@/config/site";
+import { SITE, discountFor, discountedPrice, gheeType, productPath, resolveProducts, rupees, whatsappLink, type GheeType, type GheeTypeInfo, type Product } from "@/config/site";
 import { BuffaloIcon, CowIcon, OilIcon, AttaIcon } from "@/components/ghee-icons";
 import { Footer, Header, WaIcon } from "@/components/site-layout";
 import { AddToCartButton } from "@/components/cart";
@@ -11,7 +11,7 @@ import { FaqList } from "@/components/faq-list";
 import { faqPageSchema, jsonLdScript } from "@/lib/seo";
 import { homeFaqs } from "@/lib/site-faqs";
 import { productImage } from "@/lib/product-media";
-import { getProductPrices, useProductOverrides } from "@/lib/product-prices";
+import { getProductPrices, useProductOverrides, useVisibleCategories } from "@/lib/product-prices";
 import { addReview, getReviews, reviewInputSchema, type Review } from "@/lib/reviews";
 
 const SITE_SCHEMA = {
@@ -199,15 +199,16 @@ function ProductCard({ p, i }: { p: Product; i: number }) {
 
 const TYPE_ICON: Record<GheeType, typeof CowIcon> = { cow: CowIcon, buffalo: BuffaloIcon, oil: OilIcon, atta: AttaIcon };
 
-function GheeTypeFilter({ value, onChange }: { value: GheeType; onChange: (t: GheeType) => void }) {
+function GheeTypeFilter({ categories, value, onChange }: { categories: GheeTypeInfo[]; value: GheeType; onChange: (t: GheeType) => void }) {
+  if (categories.length === 0) return null;
   return (
     // Phones: two buttons per row, with an odd last button spanning full width.
     // Wider screens: all buttons in one row.
     <div className="reveal mx-auto mb-10 grid max-w-md grid-cols-2 gap-3 sm:flex sm:max-w-3xl sm:justify-center sm:gap-4" role="group" aria-label="Choose product">
-      {GHEE_TYPES.map((t, i) => {
+      {categories.map((t, i) => {
         const Icon = TYPE_ICON[t.id];
         const active = value === t.id;
-        const fullRow = GHEE_TYPES.length % 2 === 1 && i === GHEE_TYPES.length - 1;
+        const fullRow = categories.length % 2 === 1 && i === categories.length - 1;
         return (
           <button
             key={t.id}
@@ -241,24 +242,45 @@ function GheeTypeFilter({ value, onChange }: { value: GheeType; onChange: (t: Gh
 }
 
 function Products() {
-  const [type, setType] = useState<GheeType>("cow");
+  const categories = useVisibleCategories();
+  const [type, setType] = useState<GheeType>(() => categories[0]?.id ?? "cow");
   const overrides = useProductOverrides();
   const switched = useRef(false);
-  const shown = resolveProducts(overrides).filter((p) => p.type === type);
-  const label = GHEE_TYPES.find((t) => t.id === type)?.label ?? "";
+
+  useEffect(() => {
+    if (categories.length > 0 && !categories.some((t) => t.id === type)) {
+      setType(categories[0]!.id);
+    }
+  }, [categories, type]);
+
+  const activeType = categories.some((t) => t.id === type) ? type : categories[0]?.id;
+  const shown = activeType ? resolveProducts(overrides).filter((p) => p.type === activeType) : [];
+  const label = categories.find((t) => t.id === activeType)?.label ?? "";
 
   // Cards fade in on scroll. Cards that appear after switching type are already
   // on screen, so show them straight away.
   useEffect(() => {
     if (!switched.current) return;
     document.querySelectorAll("#products .reveal").forEach((el) => el.classList.add("in"));
-  }, [type]);
+  }, [activeType]);
+
+  if (!activeType) {
+    return (
+      <section id="products" className="scroll-mt-20 px-5 py-24">
+        <div className="mx-auto max-w-7xl text-center">
+          <SectionTitle eyebrow="Our Packs" title="Products Temporarily Unavailable" />
+          <p className="mx-auto max-w-md text-muted-foreground">All product categories are currently paused. Please check back soon or contact us on WhatsApp.</p>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section id="products" className="scroll-mt-20 px-5 py-24">
       <div className="mx-auto max-w-7xl">
         <GheeTypeFilter
-          value={type}
+          categories={categories}
+          value={activeType}
           onChange={(t) => {
             switched.current = true;
             setType(t);
@@ -267,9 +289,9 @@ function Products() {
         <SectionTitle
           eyebrow="Our Packs"
           title={
-            gheeType(type).kind === "oil"
+            gheeType(activeType).kind === "oil"
               ? "Explore Our Cooking Oil"
-              : gheeType(type).kind === "atta"
+              : gheeType(activeType).kind === "atta"
                 ? "Explore Our Fresh Atta"
                 : "Explore Our Pure Desi Ghee"
           }
@@ -457,7 +479,7 @@ function ReviewForm({ onAdded }: { onAdded: (reviews: Review[]) => void }) {
         Which product did you try? <span className="font-normal text-muted-foreground">(optional)</span>
         <select value={product} onChange={(e) => setProduct(e.target.value as GheeType | "")} className={`${field} border-border`}>
           <option value="">Not sure / more than one</option>
-          {GHEE_TYPES.map((t) => (
+          {useVisibleCategories().map((t) => (
             <option key={t.id} value={t.id}>{t.label}</option>
           ))}
         </select>

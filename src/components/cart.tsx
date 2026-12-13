@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { discountFor, discountedPrice, inStock, productPath, rupees, type Product } from "@/config/site";
 import { productImage } from "@/lib/product-media";
+import { submitAffiliateOrderIfReferred } from "@/lib/affiliate-client";
 import {
   MAX_CART_ITEMS,
   addToCart,
@@ -130,6 +131,12 @@ export function CartDrawer() {
       return;
     }
     saveCustomer(customer);
+    submitAffiliateOrderIfReferred({
+      items: items.map((i) => ({ productId: i.id, qty: i.qty })),
+      customerName: customer.name,
+      customerAddress: customer.address,
+      source: "cart",
+    });
     const url = cartWhatsappLink(items, customer);
     setSentLink(url);
     setStep("sent");

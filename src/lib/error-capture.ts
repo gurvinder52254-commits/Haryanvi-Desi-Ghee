@@ -49,11 +49,26 @@ function isErrorLike(value: unknown): value is Error {
   return value instanceof Error;
 }
 
+function isAbortError(value: unknown): boolean {
+  let cur: unknown = value;
+  for (let i = 0; i < CAUSE_DEPTH_LIMIT && cur != null; i++) {
+    if (cur instanceof Error) {
+      if (cur.name === "AbortError") return true;
+      cur = cur.cause;
+    } else {
+      break;
+    }
+  }
+  return false;
+}
+
 // Wrap console.error so errors logged by any layer — including h3's internal
 // unhandled-error logging, which this file cannot hook directly — are both
 // recorded for consumeLastCapturedError and expanded before serialization.
 const originalConsoleError = console.error.bind(console);
 console.error = (...args: unknown[]) => {
+  // Ignore benign client-disconnect AbortErrors from srvx/h3 when a browser closes or navigates away.
+  if (args.length > 0 && isAbortError(args[0])) return;
   const expanded = args.map((arg) => {
     if (!isErrorLike(arg)) return arg;
     record(arg);

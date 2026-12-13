@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { listPublishedPosts } from "@/lib/blog";
-import { DELIVERY, FIRST_ORDER_DISCOUNT, GHEE_TYPES, SITE, discountFor, discountedPrice, inStock, rupees } from "@/config/site";
+import { DELIVERY, FIRST_ORDER_DISCOUNT, SITE, discountFor, discountedPrice, inStock, rupees, visibleCategories } from "@/config/site";
 import { productsOf } from "@/lib/product-schema";
 import { productFaqs } from "@/lib/product-faqs";
-import { readPriceOverrides } from "@/lib/product-prices.server";
+import { readCategoryVisibility, readPriceOverrides } from "@/lib/product-prices.server";
 import { siteFaqGroups } from "@/lib/site-faqs";
 import { siteOrigin } from "@/lib/site-origin";
 
@@ -15,7 +15,8 @@ export const Route = createFileRoute("/llms.txt")({
     handlers: {
       GET: async ({ request }) => {
         const origin = siteOrigin(request);
-        const [posts, overrides] = await Promise.all([listPublishedPosts(), readPriceOverrides()]);
+        const [posts, overrides, visibility] = await Promise.all([listPublishedPosts(), readPriceOverrides(), readCategoryVisibility()]);
+        const enabledTypes = visibleCategories(visibility);
         const zone = DELIVERY.zones[0];
         const lines: string[] = [
           `# ${SITE.brand}`,
@@ -24,7 +25,7 @@ export const Route = createFileRoute("/llms.txt")({
           "",
           "## Key facts",
           "",
-          ...GHEE_TYPES.map((t) => `- Haryanvi ${t.label}: ${productsOf(t, overrides).map((p) => p.weight).join(", ")} packs.`),
+          ...enabledTypes.map((t) => `- Haryanvi ${t.label}: ${productsOf(t, overrides).map((p) => p.weight).join(", ")} packs.`),
           "- Ghee ingredients: only curd-churned milk makkhan. No vanaspati, palm oil, colour, essence or preservatives.",
           `- Delivery: free. ${zone ? `Delivered to ${zone.label} in ${zone.days}; ` : ""}dispatched within ${DELIVERY.dispatch}.`,
           ...(FIRST_ORDER_DISCOUNT > 0 ? [`- Offer: ${FIRST_ORDER_DISCOUNT}% off the first order.`] : []),
@@ -35,7 +36,7 @@ export const Route = createFileRoute("/llms.txt")({
           "## Products and prices (INR, free delivery included)",
           "",
         ];
-        for (const type of GHEE_TYPES) {
+        for (const type of enabledTypes) {
           lines.push(`### [Haryanvi ${type.label}](${origin}/products/${type.slug})`, "", type.description, "");
           for (const p of productsOf(type, overrides)) {
             const discount = discountFor(p);
@@ -62,7 +63,7 @@ export const Route = createFileRoute("/llms.txt")({
           "",
         );
         const seen = new Set<string>();
-        for (const type of GHEE_TYPES) {
+        for (const type of enabledTypes) {
           for (const f of productFaqs(type, overrides)) {
             if (seen.has(f.q)) continue;
             seen.add(f.q);
