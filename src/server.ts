@@ -49,17 +49,7 @@ function escapeHtmlAttr(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-// Old hosts (e.g. the onrender.com address) get a permanent redirect to the
-// main domain, keeping the path and query, so search engines index only SITE.url.
-function redirectToMainDomain(request: Request): Response | null {
-  const host = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "")
-    .split(",")[0]!
-    .trim()
-    .toLowerCase()
-    .replace(/:\d+$/, "");
-  if (!SITE.redirectHosts.includes(host)) return null;
-  const url = new URL(request.url);
-  const target = `${SITE.url}${url.pathname}${url.search}`;
+function permanentRedirect(target: string): Response {
   const safeTarget = escapeHtmlAttr(target);
   return new Response(
     `<!doctype html><meta charset="utf-8"><title>301 Moved Permanently</title><p>Moved permanently to <a href="${safeTarget}">${safeTarget}</a>.</p>`,
@@ -74,9 +64,33 @@ function redirectToMainDomain(request: Request): Response | null {
   );
 }
 
+// Old hosts (e.g. onrender.com, www) and trailing-slash URLs get a 301 permanent
+// redirect to the canonical domain/path so search engines index only clean URLs.
+function redirectToCanonical(request: Request): Response | null {
+  const rawHost = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "")
+    .split(",")[0]!
+    .trim()
+    .toLowerCase();
+  const host = rawHost.replace(/:\d+$/, "");
+  const isLegacyHost = SITE.redirectHosts.includes(host);
+  const url = new URL(request.url);
+  const hasTrailingSlash =
+    (request.method === "GET" || request.method === "HEAD") &&
+    url.pathname.length > 1 &&
+    url.pathname.endsWith("/") &&
+    !url.pathname.startsWith("/assets/");
+
+  if (!isLegacyHost && !hasTrailingSlash) return null;
+
+  const cleanPath = hasTrailingSlash ? url.pathname.replace(/\/+$/, "") || "/" : url.pathname;
+  const isLocal = /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(host);
+  const origin = isLegacyHost || !isLocal ? SITE.url : `${url.protocol}//${rawHost}`;
+  return permanentRedirect(`${origin}${cleanPath}${url.search}`);
+}
+
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
-    const redirect = redirectToMainDomain(request);
+    const redirect = redirectToCanonical(request);
     if (redirect) return redirect;
     try {
       const handler = await getServerEntry();

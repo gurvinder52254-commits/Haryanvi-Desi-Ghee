@@ -6,7 +6,7 @@ export const SITE = {
   url: "https://haryanviswad.com",
   // Old addresses that permanently (301) redirect to `url` (see src/server.ts),
   // so Google moves the old onrender.com pages to the own domain.
-  redirectHosts: ["haryanvi-desi-ghee.onrender.com"],
+  redirectHosts: ["haryanvi-desi-ghee.onrender.com", "www.haryanviswad.com"],
   // WhatsApp number in international format, digits only (e.g. "919876543210"). Leave empty until provided.
   whatsappNumber: "918569852254",
   phone: "+91 85698 52254",
