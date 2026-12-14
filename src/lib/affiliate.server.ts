@@ -7,6 +7,7 @@ import path from "node:path";
 import { getRequestIP } from "@tanstack/react-start/server";
 import { PRODUCTS, applyPriceOverride, discountedPrice, isCategoryVisible, resolveProducts, type Product } from "@/config/site";
 import { rateForSaleNumber } from "./affiliate";
+import { dataPath } from "./data-dir.server";
 import { readCategoryVisibility, readPriceOverrides } from "./product-prices.server";
 
 export const TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
@@ -105,7 +106,7 @@ export type SignupOtpRecord = {
 // ---------- file storage ----------
 
 function dataDir() {
-  return process.env["AFFILIATE_DATA_DIR"] || path.join(process.cwd(), "data", "affiliate");
+  return process.env["AFFILIATE_DATA_DIR"] || dataPath("affiliate");
 }
 
 function filePath(name: string) {

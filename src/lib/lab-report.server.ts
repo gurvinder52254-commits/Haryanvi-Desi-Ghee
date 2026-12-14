@@ -2,6 +2,7 @@
 // inside server handlers.
 import fs from "node:fs/promises";
 import path from "node:path";
+import { dataPath } from "./data-dir.server";
 import { LAB_REPORT_TYPES, LAB_REPORT_URL, type LabReportExt, type LabReportInfo } from "./lab-report";
 
 export type LabReportMeta = {
@@ -16,7 +17,7 @@ export type LabReportMeta = {
 };
 
 function dir() {
-  return process.env["LAB_REPORT_DIR"] || path.join(process.cwd(), "data", "lab-report");
+  return process.env["LAB_REPORT_DIR"] || dataPath("lab-report");
 }
 const metaFile = () => path.join(dir(), "meta.json");
 

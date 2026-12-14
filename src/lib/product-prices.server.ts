@@ -2,14 +2,15 @@
 // Import only with `await import(...)` inside server handlers.
 import fs from "node:fs/promises";
 import path from "node:path";
+import { dataPath } from "./data-dir.server";
 import { GHEE_TYPES, PRODUCTS, discountFor, inStock, type CategoryVisibility, type GheeType, type PriceOverride, type PriceOverrides } from "@/config/site";
 
 function storePath() {
-  return process.env["PRODUCT_PRICES_FILE"] || path.join(process.cwd(), "data", "product-prices.json");
+  return process.env["PRODUCT_PRICES_FILE"] || dataPath("product-prices.json");
 }
 
 function categoryStorePath() {
-  return process.env["CATEGORY_VISIBILITY_FILE"] || path.join(process.cwd(), "data", "category-visibility.json");
+  return process.env["CATEGORY_VISIBILITY_FILE"] || dataPath("category-visibility.json");
 }
 
 let writeQueue: Promise<unknown> = Promise.resolve();
