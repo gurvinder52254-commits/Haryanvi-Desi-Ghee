@@ -7,6 +7,7 @@ import path from "node:path";
 import { getRequestIP } from "@tanstack/react-start/server";
 import { PRODUCTS, applyPriceOverride, discountedPrice, isCategoryVisible, resolveProducts, type Product } from "@/config/site";
 import { rateForSaleNumber } from "./affiliate";
+import { dataPath } from "./data-dir.server";
 import { readCategoryVisibility, readPriceOverrides } from "./product-prices.server";
 
 export const TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
@@ -105,7 +106,7 @@ export type SignupOtpRecord = {
 // ---------- file storage ----------
 
 function dataDir() {
-  return process.env["AFFILIATE_DATA_DIR"] || path.join(process.cwd(), "data", "affiliate");
+  return process.env["AFFILIATE_DATA_DIR"] || dataPath("affiliate");
 }
 
 function filePath(name: string) {
@@ -363,6 +364,53 @@ export async function requestSignupOtp(input: { email: string; skipCooldown?: bo
   });
 }
 
+async function createAffiliateRecords(input: { name: string; email: string; phone?: string; password: string }) {
+  const email = input.email.trim().toLowerCase();
+  const name = input.name.trim();
+  const phone = (input.phone ?? "").trim();
+
+  const users = await readJsonArray<AffiliateUserRecord>("users.json");
+  if (users.some((u) => u.email === email)) {
+    throw new Error("An account with this email already exists.");
+  }
+
+  const affiliates = await readJsonArray<AffiliateProfile>("affiliates.json");
+  const now = new Date().toISOString();
+  const userId = `USR-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
+  const affiliateId = `AFID-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
+  const code = nextAffiliateCode(affiliates);
+
+  const user: AffiliateUserRecord = {
+    id: userId,
+    name,
+    email,
+    phone,
+    passwordHash: hashPassword(input.password),
+    createdAt: now,
+  };
+  const affiliate: AffiliateProfile = {
+    id: affiliateId,
+    userId,
+    code,
+    createdAt: now,
+  };
+
+  users.push(user);
+  affiliates.push(affiliate);
+  await writeJsonFile("users.json", users);
+  await writeJsonFile("affiliates.json", affiliates);
+  await syncProductsJson();
+
+  return { user, affiliate };
+}
+
+export async function adminCreateAffiliate(input: { name: string; email: string; phone?: string; password: string }) {
+  return queued(async () => {
+    const { user, affiliate } = await createAffiliateRecords(input);
+    return { user: publicUserOf(user), affiliate };
+  });
+}
+
 export async function registerAffiliate(input: {
   name: string;
   email: string;
@@ -372,8 +420,6 @@ export async function registerAffiliate(input: {
 }) {
   return queued(async () => {
     const email = input.email.trim().toLowerCase();
-    const name = input.name.trim();
-    const phone = (input.phone ?? "").trim();
     const otp = input.otp.trim();
 
     const users = await readJsonArray<AffiliateUserRecord>("users.json");
@@ -405,36 +451,11 @@ export async function registerAffiliate(input: {
 
     await writeJsonFile("otps.json", otps.filter((o) => o.email !== email && o.expiresAt > nowMs));
 
-    const affiliates = await readJsonArray<AffiliateProfile>("affiliates.json");
-    const now = new Date().toISOString();
-    const userId = `USR-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
-    const affiliateId = `AFID-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
-    const code = nextAffiliateCode(affiliates);
-
-    const user: AffiliateUserRecord = {
-      id: userId,
-      name,
-      email,
-      phone,
-      passwordHash: hashPassword(input.password),
-      createdAt: now,
-    };
-    const affiliate: AffiliateProfile = {
-      id: affiliateId,
-      userId,
-      code,
-      createdAt: now,
-    };
-
-    users.push(user);
-    affiliates.push(affiliate);
-    await writeJsonFile("users.json", users);
-    await writeJsonFile("affiliates.json", affiliates);
-    await syncProductsJson();
+    const { user, affiliate } = await createAffiliateRecords(input);
 
     const iat = Date.now();
     const exp = iat + TOKEN_TTL_MS;
-    const token = await signToken({ uid: userId, aid: affiliateId, code, iat, exp });
+    const token = await signToken({ uid: user.id, aid: affiliate.id, code: affiliate.code, iat, exp });
 
     return { token, expiresAt: exp, user: publicUserOf(user), affiliate };
   });
@@ -760,5 +781,21 @@ export async function markCommissionPaid(commissionId: string, paid: boolean) {
     commissions[cIdx] = updated;
     await writeJsonFile("commissions.json", commissions);
     return updated;
+  });
+}
+
+export async function adminUpdateAffiliateEmail(userId: string, email: string) {
+  const nextEmail = email.trim().toLowerCase();
+  return queued(async () => {
+    const users = await readJsonArray<AffiliateUserRecord>("users.json");
+    const idx = users.findIndex((u) => u.id === userId);
+    if (idx === -1) throw new Error("Affiliate user not found.");
+    if (users.some((u) => u.id !== userId && u.email === nextEmail)) {
+      throw new Error("An account with this email already exists.");
+    }
+    const updated: AffiliateUserRecord = { ...users[idx]!, email: nextEmail };
+    users[idx] = updated;
+    await writeJsonFile("users.json", users);
+    return publicUserOf(updated);
   });
 }

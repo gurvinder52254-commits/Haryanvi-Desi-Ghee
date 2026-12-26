@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { GHEE_TYPES, PRODUCTS, discountedPrice, isCategoryVisible, resolveProducts, visibleCategories } from "@/config/site";
+import { dataPath } from "@/lib/data-dir.server";
 import { readCategoryVisibility, readPriceOverrides, resetPriceOverride, saveCategoryVisibility, savePriceOverrides } from "@/lib/product-prices.server";
 
 describe("Product price overrides", () => {
@@ -11,6 +12,8 @@ describe("Product price overrides", () => {
   afterEach(async () => {
     delete process.env["PRODUCT_PRICES_FILE"];
     delete process.env["CATEGORY_VISIBILITY_FILE"];
+    delete process.env["DATA_DIR"];
+    delete process.env["RENDER_DISK_PATH"];
     if (tmpDir) {
       await fs.rm(tmpDir, { recursive: true, force: true });
       tmpDir = "";
@@ -74,5 +77,19 @@ describe("Product price overrides", () => {
     const afterOn = await saveCategoryVisibility("oil", true);
     expect(afterOn).toEqual({});
     expect(visibleCategories(afterOn).length).toBe(GHEE_TYPES.length);
+  });
+
+  it("uses unified DATA_DIR or RENDER_DISK_PATH when individual file env vars are unset", async () => {
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "hdg-datadir-"));
+    process.env["RENDER_DISK_PATH"] = tmpDir;
+    expect(dataPath("product-prices.json")).toBe(path.join(tmpDir, "product-prices.json"));
+
+    await saveCategoryVisibility("atta", false);
+    const raw = await fs.readFile(path.join(tmpDir, "category-visibility.json"), "utf8");
+    expect(JSON.parse(raw)).toEqual({ atta: false });
+
+    const customDir = path.join(tmpDir, "custom");
+    process.env["DATA_DIR"] = customDir;
+    expect(dataPath("affiliate")).toBe(path.join(customDir, "affiliate"));
   });
 });

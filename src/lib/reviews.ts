@@ -56,8 +56,9 @@ function clean(s: string) {
 }
 
 async function storePath() {
-  const path = await import("node:path");
-  return process.env["REVIEWS_FILE"] || path.join(process.cwd(), "data", "reviews.json");
+  if (process.env["REVIEWS_FILE"]) return process.env["REVIEWS_FILE"];
+  const { dataPath } = await import("./data-dir.server");
+  return dataPath("reviews.json");
 }
 
 async function readAll(): Promise<Review[]> {

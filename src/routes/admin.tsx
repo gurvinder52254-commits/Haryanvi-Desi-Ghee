@@ -1,5 +1,5 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { adminLogin, adminLogout, getAdminStatus } from "@/lib/admin-auth";
 import { adminDeletePost, adminListPosts, adminSavePost, postInputSchema, slugify, type BlogPost, type PostInput } from "@/lib/blog";
 import { formatDate } from "@/components/article-body";
@@ -8,8 +8,10 @@ import { adminGetCategoryVisibility, adminGetProductPrices, adminResetProductPri
 import { productImage } from "@/lib/product-media";
 import { adminSeoAudit, type SeoAuditResult } from "@/lib/seo-audit";
 import {
+  adminCreateAffiliate,
   adminListAffiliateData,
   adminMarkAffiliateCommissionPaid,
+  adminUpdateAffiliateEmail,
   adminUpdateAffiliateOrderStatus,
   tierForSales,
   type AffiliateCommission,
@@ -1235,10 +1237,19 @@ type AdminAffiliateRow = {
 function AffiliatesManager({ onSessionExpired }: { onSessionExpired: () => void }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [affiliates, setAffiliates] = useState<AdminAffiliateRow[]>([]);
   const [orders, setOrders] = useState<AffiliateOrder[]>([]);
   const [commissions, setCommissions] = useState<AffiliateCommission[]>([]);
   const [busyId, setBusyId] = useState("");
+  const [newName, setNewName] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+  const [newPhone, setNewPhone] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [editingUserId, setEditingUserId] = useState("");
+  const [editEmail, setEditEmail] = useState("");
+  const [savingEmail, setSavingEmail] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -1260,6 +1271,35 @@ function AffiliatesManager({ onSessionExpired }: { onSessionExpired: () => void 
   useEffect(() => {
     void load();
   }, [load]);
+
+  async function handleCreateAffiliate(e: FormEvent) {
+    e.preventDefault();
+    setError("");
+    setNotice("");
+    setCreating(true);
+    try {
+      const res = await adminCreateAffiliate({
+        data: {
+          name: newName,
+          email: newEmail,
+          phone: newPhone,
+          password: newPassword,
+        },
+      });
+      setNewName("");
+      setNewEmail("");
+      setNewPhone("");
+      setNewPassword("");
+      setNotice(`Affiliate account created for ${res.user.name} (${res.user.email}) — Referral Code: ${res.affiliate.code}`);
+      await load();
+    } catch (err) {
+      const msg = errMessage(err, "Could not create affiliate account.");
+      if (msg.toLowerCase().includes("not authorised")) return onSessionExpired();
+      setError(msg);
+    } finally {
+      setCreating(false);
+    }
+  }
 
   async function changeStatus(orderId: string, status: OrderStatus) {
     setBusyId(orderId);
@@ -1291,6 +1331,26 @@ function AffiliatesManager({ onSessionExpired }: { onSessionExpired: () => void 
     }
   }
 
+  async function saveEmail(e: FormEvent, userId: string) {
+    e.preventDefault();
+    setError("");
+    setNotice("");
+    setSavingEmail(true);
+    try {
+      const updated = await adminUpdateAffiliateEmail({ data: { userId, email: editEmail } });
+      setEditingUserId("");
+      setEditEmail("");
+      setNotice(`Email updated to ${updated.email} for ${updated.name}.`);
+      await load();
+    } catch (err) {
+      const msg = errMessage(err, "Could not update email.");
+      if (msg.toLowerCase().includes("not authorised")) return onSessionExpired();
+      setError(msg);
+    } finally {
+      setSavingEmail(false);
+    }
+  }
+
   if (loading) {
     return <div className="rounded-2xl bg-card p-8 text-center text-muted-foreground shadow-warm">Loading affiliate data...</div>;
   }
@@ -1299,7 +1359,70 @@ function AffiliatesManager({ onSessionExpired }: { onSessionExpired: () => void 
 
   return (
     <div className="space-y-6">
+      {notice && <p role="status" className="rounded-xl bg-primary/10 px-4 py-3 text-sm font-medium text-primary">{notice}</p>}
       {error && <p role="alert" className="rounded-xl bg-destructive/10 px-4 py-3 text-sm font-medium text-destructive">{error}</p>}
+
+      <section className="rounded-2xl bg-card p-6 shadow-warm">
+        <div>
+          <h2 className="font-display text-2xl font-bold text-primary">Create Affiliate Account</h2>
+          <p className="text-sm text-muted-foreground">Add a new affiliate user directly without email OTP verification. They can log in at /affiliate/login immediately.</p>
+        </div>
+        <form onSubmit={(e) => void handleCreateAffiliate(e)} className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="text-sm font-semibold text-primary">
+            User Name *
+            <input
+              type="text"
+              required
+              minLength={2}
+              maxLength={80}
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder="e.g. Gurvinder Singh"
+              className={input}
+            />
+          </label>
+          <label className="text-sm font-semibold text-primary">
+            Email *
+            <input
+              type="email"
+              required
+              value={newEmail}
+              onChange={(e) => setNewEmail(e.target.value)}
+              placeholder="user@example.com"
+              className={input}
+            />
+          </label>
+          <label className="text-sm font-semibold text-primary">
+            Password *
+            <input
+              type="password"
+              required
+              minLength={6}
+              maxLength={128}
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Min 6 characters"
+              className={input}
+            />
+          </label>
+          <label className="text-sm font-semibold text-primary">
+            Phone <span className="font-normal text-muted-foreground">(optional)</span>
+            <input
+              type="tel"
+              maxLength={20}
+              value={newPhone}
+              onChange={(e) => setNewPhone(e.target.value)}
+              placeholder="+91 98765 43210"
+              className={input}
+            />
+          </label>
+          <div className="sm:col-span-2 lg:col-span-4">
+            <button type="submit" disabled={creating} className={btnPrimary}>
+              {creating ? "Creating..." : "Create Affiliate Account"}
+            </button>
+          </div>
+        </form>
+      </section>
 
       <section className="rounded-2xl bg-card p-6 shadow-warm">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1329,11 +1452,59 @@ function AffiliatesManager({ onSessionExpired }: { onSessionExpired: () => void 
               <tbody>
                 {affiliates.map(({ affiliate, user, stats }) => {
                   const tier = tierForSales(stats.successfulSales);
+                  const isEditing = Boolean(user && editingUserId === user.id);
                   return (
                     <tr key={affiliate.id} className="border-b border-border/60 last:border-0">
                       <td className="py-3 pr-3">
                         <p className="font-semibold text-primary">{user?.name ?? "Unknown"}</p>
-                        <p className="text-xs text-muted-foreground">{user?.email}</p>
+                        {isEditing && user ? (
+                          <form onSubmit={(e) => void saveEmail(e, user.id)} className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                            <input
+                              type="email"
+                              required
+                              aria-label={`New email for ${user.name}`}
+                              value={editEmail}
+                              onChange={(e) => setEditEmail(e.target.value)}
+                              className="w-52 rounded-lg border border-border bg-background px-2.5 py-1 text-xs text-foreground outline-none focus:border-primary"
+                            />
+                            <button
+                              type="submit"
+                              disabled={savingEmail}
+                              className="rounded-full bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground hover:brightness-110 disabled:opacity-60"
+                            >
+                              {savingEmail ? "Saving..." : "Save"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={savingEmail}
+                              onClick={() => {
+                                setEditingUserId("");
+                                setEditEmail("");
+                              }}
+                              className="rounded-full border border-border px-2.5 py-1 text-xs font-semibold text-muted-foreground hover:bg-secondary"
+                            >
+                              Cancel
+                            </button>
+                          </form>
+                        ) : (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-xs text-muted-foreground">{user?.email}</p>
+                            {user && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingUserId(user.id);
+                                  setEditEmail(user.email);
+                                  setError("");
+                                  setNotice("");
+                                }}
+                                className="text-xs font-semibold text-earth hover:underline"
+                              >
+                                Edit email
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 pr-3 font-mono text-xs font-bold text-earth">{affiliate.code}</td>
                       <td className="py-3 pr-3">{stats.totalClicks}</td>

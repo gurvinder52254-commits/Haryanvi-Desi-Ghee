@@ -37,8 +37,9 @@ export type BlogPostSummary = Omit<BlogPost, "content"> & { readMinutes: number 
 // ---------- storage ----------
 
 async function storePath() {
-  const path = await import("node:path");
-  return process.env["BLOG_FILE"] || path.join(process.cwd(), "data", "blog-posts.json");
+  if (process.env["BLOG_FILE"]) return process.env["BLOG_FILE"];
+  const { dataPath } = await import("./data-dir.server");
+  return dataPath("blog-posts.json");
 }
 
 // Starter articles the admin deleted, so they are not added back.
