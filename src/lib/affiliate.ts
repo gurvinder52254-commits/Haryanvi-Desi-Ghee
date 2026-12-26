@@ -85,11 +85,14 @@ const otpRequestSchema = z.object({
   email: z.string().trim().email("Please enter a valid email address.").max(120),
 });
 
-const registerSchema = z.object({
+const adminCreateSchema = z.object({
   name: z.string().trim().min(2, "Name must be at least 2 characters.").max(80, "Name is too long."),
   email: z.string().trim().email("Please enter a valid email address.").max(120),
   phone: z.string().trim().max(20, "Phone number is too long.").optional().default(""),
   password: z.string().min(6, "Password must be at least 6 characters.").max(128),
+});
+
+const registerSchema = adminCreateSchema.extend({
   otp: z.string().trim().regex(/^\d{6}$/, "Please enter the 6-digit OTP."),
 });
 
@@ -189,6 +192,29 @@ export const adminListAffiliateData = createServerFn({ method: "GET" }).handler(
   const s = await import("./affiliate.server");
   return s.adminGetAffiliateOverview();
 });
+
+export const adminCreateAffiliate = createServerFn({ method: "POST" })
+  .validator((input: unknown) => adminCreateSchema.parse(input))
+  .handler(async ({ data }) => {
+    await requireAdmin();
+    const s = await import("./affiliate.server");
+    return s.adminCreateAffiliate(data);
+  });
+
+export const adminUpdateAffiliateEmail = createServerFn({ method: "POST" })
+  .validator((input: unknown) =>
+    z
+      .object({
+        userId: z.string().trim().min(1).max(60),
+        email: z.string().trim().email("Please enter a valid email address.").max(120),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data }) => {
+    await requireAdmin();
+    const s = await import("./affiliate.server");
+    return s.adminUpdateAffiliateEmail(data.userId, data.email);
+  });
 
 export const adminUpdateAffiliateOrderStatus = createServerFn({ method: "POST" })
   .validator((input: unknown) =>

@@ -15,7 +15,9 @@ import {
 import {
   OTP_TTL_MS,
   TOKEN_TTL_MS,
+  adminCreateAffiliate,
   adminGetAffiliateOverview,
+  adminUpdateAffiliateEmail,
   createReferredOrder,
   getDashboardData,
   loginAffiliate,
@@ -309,5 +311,32 @@ describe("Affiliate marketing system", () => {
     });
     expect(sale21.commission.rate).toBe(0.2);
     expect(sale21.commission.amount).toBe(Math.round(unitTotal * 0.2));
+  });
+
+  it("allows admin to create an affiliate account directly without email OTP", async () => {
+    await setupTmp();
+
+    const created = await adminCreateAffiliate({
+      name: "Admin Added User",
+      email: "AdminUser@example.com",
+      phone: "+91 98765 00000",
+      password: "secret123",
+    });
+
+    expect(created.user.email).toBe("adminuser@example.com");
+    expect(created.affiliate.code).toBe("AFF1025");
+
+    const logged = await loginAffiliate({ email: "adminuser@example.com", password: "secret123" });
+    expect(logged.affiliate.code).toBe("AFF1025");
+
+    await expect(
+      adminCreateAffiliate({ name: "Duplicate", email: "adminuser@example.com", password: "secret123" }),
+    ).rejects.toThrow(/already exists/i);
+
+    const updated = await adminUpdateAffiliateEmail(created.user.id, "NewEmail@example.com");
+    expect(updated.email).toBe("newemail@example.com");
+    await expect(loginAffiliate({ email: "adminuser@example.com", password: "secret123" })).rejects.toThrow(/Invalid/i);
+    const loggedNew = await loginAffiliate({ email: "newemail@example.com", password: "secret123" });
+    expect(loggedNew.affiliate.code).toBe("AFF1025");
   });
 });
